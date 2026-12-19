@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Medicines">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F4ECDD">
+<title>Medicines</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Serif:wght@600&display=swap">
+<link rel="apple-touch-icon" id="touchIcon">
+<style>
+/* ---------- Colours ---------- */
+:root {
+  --linen: #F4ECDD;
+  --card: #FFFBF4;
+  --card-done: #EDE5D2;
+  --line: #E2D3B8;
+  --line-strong: #C9B494;
+  --brick: #A8442A;
+  --brick-dark: #7E2F1C;
+  --ochre: #C98B2B;
+  --sage: #6F7F4F;
+  --teal: #3F6B6A;
+  --soil: #3B2A20;
+  --muted: #5C4535;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--linen); color: var(--soil);
+  font: 400 20px/1.4 'IBM Plex Sans', system-ui, sans-serif;
+}
+h1, h2, .serif { font-family: 'IBM Plex Serif', Georgia, serif; font-weight: 600; }
+h1 { margin: 0; font-size: 34px; line-height: 1.15; color: var(--brick-dark); }
+h2 { margin: 0; font-size: 24px; line-height: 1.2; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--brick-dark); }
+.app { max-width: 520px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+main { flex: 1; padding: 20px 20px 32px; display: flex; flex-direction: column; gap: 16px; }
+.sub { font-size: 20px; color: var(--muted); }
+.small { font-size: 18px; color: var(--muted); }
+
+/* ---------- Fabrics (the patchwork) ---------- */
+.p1 { background: #A8442A; }
+.p2 { background: repeating-linear-gradient(45deg, #C98B2B 0 6px, #DDA851 6px 12px); }
+.p3 { background-color: #6F7F4F; background-image: radial-gradient(#EFE3CC 1.6px, transparent 2px); background-size: 10px 10px; }
+.p4 { background: repeating-linear-gradient(0deg, #3F6B6A 0 4px, #527F7D 4px 8px); }
+.p5 { background-color: #EAD9BC; background-image: linear-gradient(90deg, rgba(168,68,42,.4) 3px, transparent 3px), linear-gradient(rgba(168,68,42,.4) 3px, transparent 3px); background-size: 12px 12px; }
+.p6 { background-color: #7E2F1C; background-image: radial-gradient(circle, #C98B2B 2px, transparent 2.5px); background-size: 14px 14px; }
+.p7 { background: repeating-linear-gradient(-45deg, #6F7F4F 0 5px, #8A9A68 5px 10px); }
+.p8 { background-color: #3F6B6A; background-image: radial-gradient(#F4ECDD 1.4px, transparent 1.8px); background-size: 8px 8px; }
+.stitch { outline: 2px dashed rgba(250,244,232,.75); outline-offset: -5px; }
+.band { display: grid; grid-template-columns: repeat(6, 1fr); height: 44px; padding-top: env(safe-area-inset-top); box-sizing: content-box; background: var(--brick-dark); }
+.swatch { width: 56px; height: 56px; border-radius: 10px; flex: none; }
+
+/* ---------- Cards and buttons ---------- */
+.card { background: var(--card); border: 2px solid var(--line); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.card.done { background: var(--card-done); }
+.card.due { border-color: var(--brick); border-width: 3px; }
+.dose-head { display: flex; gap: 14px; align-items: flex-start; }
+.when { font-size: 18px; font-weight: 600; color: var(--brick-dark); letter-spacing: .02em; }
+.med-name { font-family: 'IBM Plex Serif', Georgia, serif; font-size: 28px; font-weight: 600; line-height: 1.15; }
+.btn { border: 0; border-radius: 14px; min-height: 60px; padding: 10px 18px; font-weight: 600; font-size: 22px; display: flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; }
+.btn-main { background: var(--brick); color: #FFF8EE; }
+.btn-main:active { background: var(--brick-dark); }
+.btn-line { background: transparent; color: var(--brick-dark); border: 2px solid var(--line-strong); }
+.btn-small { min-height: 48px; font-size: 18px; padding: 6px 14px; border-radius: 12px; }
+.btn-wide { width: 100%; }
+.taken-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.taken-msg { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 600; color: #3E4A2A; }
+.tick { width: 36px; height: 36px; border-radius: 50%; background: var(--sage); color: #fff; display: flex; align-items: center; justify-content: center; flex: none; }
+.summary { display: flex; align-items: center; gap: 16px; background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 14px 16px; font-size: 22px; }
+.mini { display: grid; grid-template-columns: repeat(4, 26px); gap: 4px; }
+.mini > div { width: 26px; height: 26px; border-radius: 4px; }
+.empty-patch { background: var(--linen); outline: 2px dashed #B9A07C; outline-offset: -2px; }
+.coming { border: 2px dashed #B9A07C; border-radius: 18px; padding: 14px 16px; display: flex; gap: 14px; align-items: center; }
+
+/* ---------- Bottom navigation ---------- */
+nav.tabs { position: sticky; bottom: 0; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border-top: 2px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+nav.tabs a { padding: 12px 4px 16px; text-align: center; font-size: 19px; color: var(--muted); text-decoration: none; border-top: 5px solid transparent; }
+nav.tabs a[aria-current="page"] { color: var(--brick-dark); font-weight: 600; border-top-color: var(--brick); }
+
+/* ---------- Forms ---------- */
+label, .lab { font-size: 20px; font-weight: 600; display: block; }
+.field { display: flex; flex-direction: column; gap: 8px; }
+.in { height: 60px; padding: 0 16px; border: 2px solid var(--line-strong); border-radius: 14px; background: var(--card); width: 100%; font-size: 22px; }
+.in:focus, .btn:focus-visible, nav.tabs a:focus-visible, .opt:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { min-height: 64px; border-radius: 14px; padding: 8px; background: var(--card); border: 2px solid var(--line-strong); font-weight: 600; font-size: 20px; }
+.opt[aria-pressed="true"] { background: var(--brick); border-color: var(--brick); color: #FFF8EE; }
+.panel { background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.days7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.days7 .opt { min-height: 52px; padding: 0; font-size: 18px; }
+.stepper { display: flex; align-items: center; gap: 12px; }
+.stepper .val { flex: 1; text-align: center; font-family: 'IBM Plex Serif', Georgia, serif; font-size: 30px; font-weight: 600; }
+.stepper button { width: 60px; height: 60px; border-radius: 14px; border: 2px solid var(--line-strong); background: var(--linen); font-size: 30px; font-weight: 600; }
+.time-row { display: flex; gap: 10px; align-items: center; }
+.time-row .in { flex: 1; }
+.fabrics { display: flex; flex-wrap: wrap; gap: 10px; }
+.fabrics button { width: 52px; height: 52px; border-radius: 10px; border: 0; }
+.fabrics button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--linen), 0 0 0 6px var(--soil); }
+.error { color: var(--brick-dark); font-weight: 600; }
+
+/* ---------- Quilt ---------- */
+.quilt-wrap { background: var(--soil); padding: 8px; border-radius: 14px; display: flex; flex-direction: column; gap: 6px; }
+.quilt-head, .quilt { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.quilt-head { color: var(--linen); font-size: 15px; font-weight: 600; text-align: center; }
+.qd { position: relative; aspect-ratio: 1; border-radius: 4px; border: 0; padding: 0; }
+.qd .num { position: absolute; top: 3px; left: 3px; font-size: 14px; font-weight: 600; line-height: 1; padding: 3px 4px; border-radius: 5px; background: #FFF8EE; color: var(--soil); }
+.qd.sel { box-shadow: 0 0 0 3px #FFF8EE; }
+.half { background: linear-gradient(135deg, #A8442A 0 50%, #F4ECDD 50% 100%); }
+.miss { background: var(--linen); outline: 2px dashed var(--brick); outline-offset: -3px; }
+.fut { background: #EBE1CE; }
+.rest { background: #D9CBB0; }
+.legend { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 18px; }
+.legend div { display: flex; align-items: center; gap: 10px; }
+.legend span { width: 30px; height: 30px; border-radius: 4px; flex: none; }
+.month-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.day-list { display: flex; flex-direction: column; gap: 10px; }
+.day-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.day-item:last-child { border-bottom: 0; padding-bottom: 0; }
+
+/* ---------- Pop-up sheet ---------- */
+.sheet-bg { position: fixed; inset: 0; background: rgba(59,42,32,.55); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+.sheet { background: var(--linen); width: 100%; max-width: 520px; border-radius: 22px 22px 0 0; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; max-height: 90vh; overflow-y: auto; }
+.sheet ol { margin: 0; padding-left: 26px; display: flex; flex-direction: column; gap: 8px; }
+
+/* ---------- Print: a plain list for the doctor ---------- */
+#print { display: none; }
+@media print {
+  .app, .sheet-bg { display: none !important; }
+  #print { display: block; font: 11pt/1.4 'IBM Plex Sans', sans-serif; color: #000; }
+  #print table { border-collapse: collapse; width: 100%; }
+  #print th, #print td { border-bottom: 1px solid #999; text-align: left; padding: 3pt 6pt; }
+  #print h1 { color: #000; font-size: 18pt; }
+}
+@media (prefers-reduced-motion: no-preference) { .btn, .opt { transition: background .15s; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="band" aria-hidden="true">
+    <div class="p1 stitch"></div><div class="p2 stitch"></div><div class="p3 stitch"></div><div class="p5 stitch"></div><div class="p4 stitch"></div><div class="p6 stitch"></div>
+  </div>
+  <main id="view" tabindex="-1"></main>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#today" data-tab="today">Today</a>
+    <a href="#meds" data-tab="meds">Medicines</a>
+    <a href="#quilt" data-tab="quilt">My quilt</a>
+  </nav>
+</div>
+<div id="sheet"></div>
+<div id="print"></div>
+
+<script>
+/* =====================================================================
+   Medicines: a medicine reminder and record, kept on this device only.
+
+   Data (saved in localStorage under STORE_KEY):
+   {
+     meds: [{ id, name, dose, notes, fabric, start: 'YYYY-MM-DD', end: 'YYYY-MM-DD' | null,
+              freq: { type: 'daily' | 'weekly' | 'monthly' | 'interval',
+                      times: ['08:00', ...],   // daily may have several; others use times[0]
+                      weekday: 0-6,             // weekly (0 = Sunday)
+                      monthDay: 1-28,           // monthly
+                      every: 2 } }],            // interval, in days, counted from start
+     logs: { 'medId|YYYY-MM-DD|HH:MM': { at: ISO time, later: true if recorded afterwards } }
+   }
+
+   When a medicine's schedule changes, the old entry is ended and a new one
+   starts today, so past quilt days still show what was due back then.
+   ===================================================================== */
+
+const STORE_KEY = 'health-register.v1';
+const FABRICS = {
+  p1: 'Plain brick', p2: 'Ochre stripe', p3: 'Sage polka dot', p4: 'Teal pinstripe',
+  p5: 'Brick gingham', p6: 'Brick with gold spots', p7: 'Sage stripe', p8: 'Teal spot'
+};
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const TICK = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>';
+
+let data = load();
+let quiltMonth = null;   // first day of the month shown in the quilt
+let quiltSel = null;     // selected day key in the quilt
+let draft = null;        // medicine being added or edited
+
+/* ---------- Saving and loading ---------- */
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (d && Array.isArray(d.meds) && d.logs) return d;
+  } catch (e) {}
+  return { meds: [], logs: {} };
+}
+function save() { localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
+
+/* ---------- Dates (all in the phone's local time) ---------- */
+const pad = (n) => String(n).padStart(2, '0');
+const keyOf = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const dateOf = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const todayKey = () => keyOf(new Date());
+// Whole days between two date keys, safe across daylight saving changes.
+function daysBetween(a, b) {
+  const [y1, m1, d1] = a.split('-').map(Number), [y2, m2, d2] = b.split('-').map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+}
+function niceTime(hhmm) {
+  let [h, m] = hhmm.split(':').map(Number);
+  const ap = h < 12 ? 'am' : 'pm';
+  h = h % 12 || 12;
+  return h + ':' + pad(m) + ' ' + ap;
+}
+const niceClock = (date) => niceTime(pad(date.getHours()) + ':' + pad(date.getMinutes()));
+const niceDate = (d, opts) => d.toLocaleDateString('en-NZ', opts || { weekday: 'long', day: 'numeric', month: 'long' });
+const ordinal = (n) => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
+function partOfDay(hhmm) {
+  const h = Number(hhmm.slice(0, 2));
+  return h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : h < 20 ? 'Evening' : 'Bedtime';
+}
+
+/* ---------- Schedules ---------- */
+function occursOn(med, k) {
+  if (k < med.start || (med.end && k > med.end)) return false;
+  const f = med.freq, d = dateOf(k);
+  if (f.type === 'daily') return true;
+  if (f.type === 'weekly') return d.getDay() === f.weekday;
+  if (f.type === 'monthly') return d.getDate() === f.monthDay;
+  if (f.type === 'interval') return daysBetween(med.start, k) % f.every === 0;
+  return false;
+}
+const timesOf = (med) => med.freq.type === 'daily' ? med.freq.times : [med.freq.times[0]];
+function dosesOn(k) {
+  const list = [];
+  for (const med of data.meds) {
+    if (!occursOn(med, k)) continue;
+    for (const t of timesOf(med)) {
+      const slot = med.id + '|' + k + '|' + t;
+      list.push({ med, time: t, slot, log: data.logs[slot] });
+    }
+  }
+  return list.sort((a, b) => a.time.localeCompare(b.time) || a.med.name.localeCompare(b.med.name));
+}
+function nextDate(med, fromKey) {
+  for (let i = 0; i < 400; i++) {
+    const k = keyOf(addDays(dateOf(fromKey), i));
+    if (med.end && k > med.end) return null;
+    if (occursOn(med, k)) return k;
+  }
+  return null;
+}
+function describe(f) {
+  const t = f.times.map(niceTime);
+  if (f.type === 'daily') {
+    const n = ['Once', 'Twice', '3 times', '4 times'][f.times.length - 1] || f.times.length + ' times';
+    return n + ' a day · ' + t.join(', ');
+  }
+  if (f.type === 'weekly') return 'Every ' + WEEKDAYS[f.weekday] + ' · ' + t[0];
+  if (f.type === 'monthly') return 'Every month on the ' + ordinal(f.monthDay) + ' · ' + t[0];
+  return 'Every ' + f.every + ' days · ' + t[0];
+}
+const activeMeds = () => data.meds.filter((m) => !m.end);
+
+/* ---------- Small helpers ---------- */
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const view = document.getElementById('view');
+const detailLine = (med) => [med.dose, med.notes].filter(Boolean).map(esc).join(' · ');
+
+/* =====================================================================
+   Screens
+   ===================================================================== */
+function render() {
+  const [route, arg] = (location.hash.slice(1) || 'today').split('/');
+  const tab = route === 'add' || route === 'edit' ? 'meds' : route;
+  document.querySelectorAll('nav.tabs a').forEach((a) => {
+    if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  if (route === 'meds') renderMeds();
+  else if (route === 'add') renderForm(null);
+  else if (route === 'edit') renderForm(arg);
+  else if (route === 'quilt') renderQuilt();
+  else renderToday();
+}
+
+/* ---------- Today ---------- */
+function renderToday() {
+  const now = new Date(), k = keyOf(now);
+  const nowHM = pad(now.getHours()) + ':' + pad(now.getMinutes());
+  const doses = dosesOn(k);
+  const taken = doses.filter((d) => d.log).length;
+  const greet = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening';
+  let html = `<div><div class="sub">${niceDate(now)}</div><h1>${greet}</h1></div>`;
+
+  if (!data.meds.length) {
+    html += `<div class="card"><h2>Welcome</h2>
+      <p style="margin:0">Add your medicines and this page will show what to take each day. Tap the big button when you've taken one, and a patch is sewn into your quilt.</p>
+      <a class="btn btn-main" href="#add">Add your first medicine</a></div>`;
+    html += installTip();
+    view.innerHTML = html;
+    return;
+  }
+
+  if (doses.length) {
+    html += `<div class="summary"><div class="mini" aria-hidden="true">${doses.map((d) => `<div class="${d.log ? d.med.fabric : 'empty-patch'}"></div>`).join('')}</div>
+      <div><strong>${taken} of ${doses.length}</strong> taken today</div></div>`;
+  } else {
+    html += `<div class="summary">Nothing to take today.</div>`;
+  }
+
+  for (const d of doses) {
+    const due = !d.log && d.time <= nowHM;
+    html += `<div class="card ${d.log ? 'done' : ''} ${due ? 'due' : ''}">
+      <div class="dose-head">
+        <div class="swatch ${d.med.fabric} stitch" aria-hidden="true"></div>
+        <div>
+          <div class="when">${niceTime(d.time)} · ${due ? 'Due now' : partOfDay(d.time)}</div>
+          <div class="med-name">${esc(d.med.name)}</div>
+          <div class="sub">${detailLine(d.med)}</div>
+        </div>
+      </div>
+      ${d.log
+        ? `<div class="taken-row"><div class="taken-msg"><span class="tick" aria-hidden="true">${TICK}</span>Taken at ${niceClock(new Date(d.log.at))}</div>
+             <button class="btn btn-line btn-small" data-undo="${esc(d.slot)}" aria-label="Undo: ${esc(d.med.name)} not taken">Undo</button></div>`
+        : `<button class="btn btn-main" data-take="${esc(d.slot)}">${TICK} I've taken it</button>`}
+    </div>`;
+  }
+
+  // Medicines with nothing due today, shown with their next date.
+  const later = activeMeds().filter((m) => !doses.some((d) => d.med.id === m.id))
+    .map((m) => ({ m, next: nextDate(m, keyOf(addDays(now, 1))) })).filter((x) => x.next)
+    .sort((a, b) => a.next.localeCompare(b.next));
+  if (later.length) {
+    html += `<h2 style="margin-top:8px">Coming up</h2>`;
+    for (const { m, next } of later) {
+      html += `<div class="coming"><div class="swatch ${m.fabric} stitch" style="width:48px;height:48px" aria-hidden="true"></div>
+        <div><div style="font-weight:600;font-size:22px">${esc(m.name)}</div>
+        <div class="small">Next on ${niceDate(dateOf(next), { weekday: 'short', day: 'numeric', month: 'long' })} at ${niceTime(m.freq.times[0])}</div></div></div>`;
+    }
+  }
+  html += installTip();
+  view.innerHTML = html;
+}
+
+function installTip() {
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  if (standalone || localStorage.getItem('hr.tipDone')) return '';
+  return `<div class="panel"><h2>Keep this on your Home Screen</h2>
+    <p style="margin:0">In Safari, tap the Share button (a square with an arrow), then <strong>Add to Home Screen</strong>. It will open like an app, and your records stay safe.</p>
+    <button class="btn btn-line btn-small" data-tipdone>Got it</button></div>`;
+}
+
+/* ---------- Medicines list ---------- */
+function renderMeds() {
+  const meds = activeMeds();
+  let html = `<h1>Medicines</h1><a class="btn btn-main" href="#add">+ Add a medicine</a>`;
+  if (!meds.length) html += `<p class="sub" style="margin:0">No medicines yet.</p>`;
+  for (const m of meds) {
+    html += `<div class="card"><div class="dose-head">
+        <div class="swatch ${m.fabric} stitch" aria-hidden="true"></div>
+        <div><div class="med-name">${esc(m.name)}</div><div class="sub">${detailLine(m)}</div>
+        <div class="when" style="margin-top:6px">${describe(m.freq)}</div></div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <a class="btn btn-line btn-small" href="#edit/${m.id}">Change</a>
+        <button class="btn btn-line btn-small" data-cal="${m.id}">Calendar</button>
+      </div>
+      <button class="btn btn-line btn-small" data-stop="${m.id}">I've stopped taking this</button>
+    </div>`;
+  }
+  html += `<div class="panel" style="margin-top:12px"><h2>Keep a copy safe</h2>
+    <p class="small" style="margin:0">Your records live only on this phone. Save a copy now and then, for example to iCloud Drive, so nothing is lost if the phone is changed.</p>
+    <button class="btn btn-line btn-small" data-backup>Save a copy</button>
+    <label class="btn btn-line btn-small" style="font-weight:600">Bring back a copy<input type="file" accept=".json,application/json" data-restore style="position:absolute;opacity:0;width:1px;height:1px"></label>
+  </div>`;
+  view.innerHTML = html;
+}
+
+/* ---------- Add or change a medicine ---------- */
+function renderForm(id) {
+  const existing = id ? data.meds.find((m) => m.id === id) : null;
+  if (!draft || draft.forId !== (id || null)) {
+    draft = existing
+      ? { forId: id, name: existing.name, dose: existing.dose, notes: existing.notes, fabric: existing.fabric, freq: JSON.parse(JSON.stringify(existing.freq)) }
+      : { forId: null, name: '', dose: '', notes: '', fabric: unusedFabric(), freq: { type: 'daily', times: ['08:00'], weekday: new Date().getDay(), monthDay: Math.min(new Date().getDate(), 28), every: 2 } };
+  }
+  const f = draft.freq;
+  const choice = f.type === 'daily' ? 'd' + f.times.length : f.type;
+  const opts = [['d1', 'Once a day'], ['d2', 'Twice a day'], ['d3', '3 times a day'], ['weekly', 'Once a week'], ['monthly', 'Once a month'], ['interval', 'Every few days']];
+  const timeInput = (t, i) => `<div class="time-row"><input class="in" type="time" value="${t}" data-time="${i}" aria-label="Time ${i + 1}">
+      ${f.type === 'daily' && f.times.length > 1 ? `<button class="btn btn-line btn-small" data-deltime="${i}" aria-label="Remove this time">Remove</button>` : ''}</div>`;
+
+  let detail = '';
+  if (f.type === 'daily') {
+    detail = `<div class="lab">At these times</div>${f.times.map(timeInput).join('')}
+      <button class="btn btn-line btn-small" data-addtime>+ Another time</button>`;
+  } else if (f.type === 'weekly') {
+    detail = `<div class="lab">On which day?</div><div class="days7">${WEEKDAYS.map((w, i) => `<button class="opt" aria-pressed="${f.weekday === i}" data-weekday="${i}" aria-label="${w}">${w.slice(0, 2)}</button>`).join('')}</div>
+      <div class="lab">At what time?</div>${timeInput(f.times[0], 0)}`;
+  } else if (f.type === 'monthly') {
+    detail = `<div class="lab">On which day of the month?</div>
+      <div class="stepper"><button data-mday="-1" aria-label="Earlier day">−</button><div class="val" aria-live="polite">the ${ordinal(f.monthDay)}</div><button data-mday="1" aria-label="Later day">+</button></div>
+      <div class="small">Up to the 28th, so it works in every month. You'll also get a reminder the day before.</div>
+      <div class="lab">At what time?</div>${timeInput(f.times[0], 0)}`;
+  } else {
+    detail = `<div class="lab">Every how many days?</div>
+      <div class="stepper"><button data-every="-1" aria-label="Fewer days">−</button><div class="val" aria-live="polite">every ${f.every} days</div><button data-every="1" aria-label="More days">+</button></div>
+      <div class="small">Counting from today.</div>
+      <div class="lab">At what time?</div>${timeInput(f.times[0], 0)}`;
+  }
+
+  view.innerHTML = `<a href="#meds" style="font-size:19px;font-weight:600;text-decoration:none">‹ Back</a>
+    <h1>${existing ? 'Change medicine' : 'Add a medicine'}</h1>
+    <div class="field"><label for="f-name">Name of medicine</label><input id="f-name" class="in" value="${esc(draft.name)}" data-draft="name" autocomplete="off" placeholder="for example, Metformin"></div>
+    <div class="field"><label for="f-dose">How much</label><input id="f-dose" class="in" value="${esc(draft.dose)}" data-draft="dose" autocomplete="off" placeholder="for example, 500 mg, 1 tablet"></div>
+    <div class="field"><label for="f-notes">Anything to remember? (optional)</label><input id="f-notes" class="in" value="${esc(draft.notes)}" data-draft="notes" autocomplete="off" placeholder="for example, with food"></div>
+    <div class="field"><div class="lab" id="often">How often?</div>
+      <div class="opts" role="group" aria-labelledby="often">${opts.map(([v, l]) => `<button class="opt" aria-pressed="${choice === v}" data-freq="${v}">${l}</button>`).join('')}</div></div>
+    <div class="panel">${detail}</div>
+    <div class="field"><div class="lab" id="fab">Pick a fabric for it</div>
+      <div class="fabrics" role="group" aria-labelledby="fab">${Object.keys(FABRICS).map((p) => `<button class="${p}" aria-pressed="${draft.fabric === p}" data-fabric="${p}" aria-label="${FABRICS[p]}"></button>`).join('')}</div>
+      <div class="small">Its patch shows on reminders and in your quilt.</div></div>
+    <div id="form-error" class="error" role="alert"></div>
+    <button class="btn btn-main" data-save style="min-height:68px;font-size:24px">Save medicine</button>`;
+}
+function unusedFabric() {
+  const used = new Set(activeMeds().map((m) => m.fabric));
+  return Object.keys(FABRICS).find((p) => !used.has(p)) || 'p1';
+}
+
+function saveDraft() {
+  const name = draft.name.trim();
+  const f = draft.freq;
+  if (!name) return showFormError('Please type the name of the medicine.');
+  f.times = f.times.filter(Boolean);
+  if (!f.times.length) return showFormError('Please choose a time.');
+  f.times = [...new Set(f.times)].sort();
+  const freq = { type: f.type, times: f.type === 'daily' ? f.times : [f.times[0]], weekday: f.weekday, monthDay: f.monthDay, every: f.every };
+  const today = todayKey();
+  let med;
+  const old = draft.forId && data.meds.find((m) => m.id === draft.forId);
+  if (old && JSON.stringify(old.freq) === JSON.stringify(freq)) {
+    // Only the name, amount, notes or fabric changed: update in place.
+    Object.assign(old, { name, dose: draft.dose.trim(), notes: draft.notes.trim(), fabric: draft.fabric });
+    med = old;
+  } else {
+    // A new schedule starts tomorrow if the old one still covers today (a dose was already taken).
+    let start = today;
+    if (old) { endMed(old); if (old.end === today) start = keyOf(addDays(new Date(), 1)); }
+    med = { id: uid(), name, dose: draft.dose.trim(), notes: draft.notes.trim(), fabric: draft.fabric, freq, start, end: null };
+    data.meds.push(med);
+  }
+  save();
+  const scheduleChanged = !old || med !== old;
+  draft = null;
+  location.hash = '#meds';
+  if (scheduleChanged) calendarSheet(med, old);
+}
+function showFormError(msg) { document.getElementById('form-error').textContent = msg; }
+
+// Ends a medicine's schedule. Today stays on its record only if a dose was already taken today.
+function endMed(med) {
+  const today = todayKey();
+  const takenToday = Object.keys(data.logs).some((s) => s.startsWith(med.id + '|' + today));
+  med.end = takenToday ? today : keyOf(addDays(new Date(), -1));
+  if (med.end < med.start) data.meds = data.meds.filter((m) => m !== med);
+}
+
+/* ---------- The quilt ---------- */
+function dayStatus(k) {
+  const doses = dosesOn(k);
+  if (!doses.length) return { cls: 'rest', label: 'nothing due', doses };
+  if (k > todayKey()) return { cls: 'fut', label: 'still to come', doses };
+  const n = doses.filter((d) => d.log).length;
+  if (n === doses.length) {
+    // A full day earns a patch; the fabric changes from day to day so the month looks like a quilt.
+    const keys = Object.keys(FABRICS), d = dateOf(k);
+    const fab = keys[(d.getDate() * 3 + d.getMonth()) % keys.length];
+    return { cls: fab, label: 'all taken', doses };
+  }
+  if (n > 0) return { cls: 'half', label: 'some taken', doses };
+  return { cls: k === todayKey() ? 'fut' : 'miss', label: k === todayKey() ? 'none taken yet' : 'none taken', doses };
+}
+function renderQuilt() {
+  const now = new Date();
+  if (!quiltMonth) quiltMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  if (!quiltSel) quiltSel = todayKey();
+  const y = quiltMonth.getFullYear(), mo = quiltMonth.getMonth();
+  const daysIn = new Date(y, mo + 1, 0).getDate();
+  const lead = (quiltMonth.getDay() + 6) % 7; // weeks start on Monday
+  let cells = '<div></div>'.repeat(lead);
+  const totals = { all: 0, some: 0, none: 0 };
+  for (let day = 1; day <= daysIn; day++) {
+    const k = keyOf(new Date(y, mo, day));
+    const s = dayStatus(k);
+    if (s.label === 'all taken') totals.all++; else if (s.label === 'some taken') totals.some++; else if (s.label === 'none taken') totals.none++;
+    cells += `<button class="qd ${s.cls} ${k === quiltSel ? 'sel' : ''}" data-day="${k}" aria-label="${day} ${niceDate(dateOf(k), { month: 'long' })}, ${s.label}"><span class="num">${day}</span></button>`;
+  }
+  const monthName = quiltMonth.toLocaleDateString('en-NZ', { month: 'long', year: 'numeric' });
+  const sel = dayStatus(quiltSel);
+  const selDate = dateOf(quiltSel);
+  const isPast = quiltSel <= todayKey();
+
+  let list = sel.doses.length ? '' : `<div class="small">Nothing was due on this day.</div>`;
+  for (const d of sel.doses) {
+    const right = d.log
+      ? `<span><strong>${d.log.later ? 'Recorded later' : niceClock(new Date(d.log.at))}</strong></span>`
+      : isPast ? `<button class="btn btn-line btn-small" data-later="${esc(d.slot)}" aria-label="I took ${esc(d.med.name)} but forgot to record it">I took it</button>` : `<span class="small">to come</span>`;
+    list += `<div class="day-item"><div><strong>${niceTime(d.time)}</strong> · ${esc(d.med.name)}${!d.log && isPast && quiltSel < todayKey() ? '<div class="small">not recorded</div>' : ''}</div>${right}</div>`;
+  }
+
+  view.innerHTML = `<div><div class="sub">Your record</div><h1>My quilt</h1></div>
+    <div class="sub" style="color:var(--soil)">Every day you take all your medicines, a new patch is sewn in.</div>
+    <div class="month-bar">
+      <button class="btn btn-line btn-small" data-month="-1" aria-label="Previous month">‹</button>
+      <h2>${monthName}</h2>
+      <button class="btn btn-line btn-small" data-month="1" aria-label="Next month">›</button>
+    </div>
+    <div class="quilt-wrap"><div class="quilt-head" aria-hidden="true"><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div><div>S</div></div>
+      <div class="quilt">${cells}</div></div>
+    <div class="legend">
+      <div><span class="p2"></span>All taken</div><div><span class="half"></span>Some taken</div>
+      <div><span class="miss"></span>None taken</div><div><span class="fut"></span>Still to come</div>
+      <div><span class="rest"></span>Nothing due</div>
+    </div>
+    <div class="small">This month: ${totals.all} full days, ${totals.some} part days, ${totals.none} missed.</div>
+    <div class="card"><h2>${niceDate(selDate)}</h2><div class="day-list">${list}</div></div>
+    <button class="btn btn-line" data-print>Print this month for the doctor</button>`;
+}
+
+function printMonth() {
+  const y = quiltMonth.getFullYear(), mo = quiltMonth.getMonth();
+  const daysIn = new Date(y, mo + 1, 0).getDate();
+  let rows = '';
+  for (let day = 1; day <= daysIn; day++) {
+    const k = keyOf(new Date(y, mo, day));
+    if (k > todayKey()) break;
+    for (const d of dosesOn(k)) {
+      const status = d.log ? (d.log.later ? 'Taken (recorded later)' : 'Taken at ' + niceClock(new Date(d.log.at))) : 'Not recorded';
+      rows += `<tr><td>${niceDate(dateOf(k), { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${niceTime(d.time)}</td><td>${esc(d.med.name)}</td><td>${esc(d.med.dose)}</td><td>${status}</td></tr>`;
+    }
+  }
+  document.getElementById('print').innerHTML = `<h1>Medicine record: ${quiltMonth.toLocaleDateString('en-NZ', { month: 'long', year: 'numeric' })}</h1>
+    <table><thead><tr><th>Date</th><th>Due</th><th>Medicine</th><th>Amount</th><th>Record</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No doses recorded this month.</td></tr>'}</tbody></table>`;
+  window.print();
+}
+
+/* =====================================================================
+   Calendar reminders (.ics file)
+   The phone's Calendar app holds the alarms, so reminders work even when
+   this page is closed. Times are "floating": they follow the phone's clock.
+   ===================================================================== */
+function icsText(s) { return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); }
+function icsFold(line) {
+  const out = [];
+  while (line.length > 74) { out.push(line.slice(0, 74)); line = ' ' + line.slice(74); }
+  out.push(line);
+  return out.join('\r\n');
+}
+function buildIcs(med) {
+  const f = med.freq;
+  const first = nextDate(med, todayKey()) || todayKey();
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const byday = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+  const rrule = f.type === 'daily' ? 'FREQ=DAILY'
+    : f.type === 'weekly' ? 'FREQ=WEEKLY;BYDAY=' + byday[f.weekday]
+    : f.type === 'monthly' ? 'FREQ=MONTHLY;BYMONTHDAY=' + f.monthDay
+    : 'FREQ=DAILY;INTERVAL=' + f.every;
+  const link = location.origin + location.pathname + '#today';
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Health register//Medicines//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  for (const t of timesOf(med)) {
+    lines.push('BEGIN:VEVENT',
+      'UID:' + med.id + '-' + t.replace(':', '') + '@health-register',
+      'DTSTAMP:' + stamp,
+      'DTSTART:' + first.replace(/-/g, '') + 'T' + t.replace(':', '') + '00',
+      'DURATION:PT15M',
+      'RRULE:' + rrule,
+      'SUMMARY:' + icsText('Take ' + med.name + (med.dose ? ' (' + med.dose + ')' : '')),
+      'DESCRIPTION:' + icsText((med.notes ? med.notes + '\n' : '') + 'Open the Medicines app to record it: ' + link),
+      'URL:' + link,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', 'DESCRIPTION:' + icsText('Time for ' + med.name), 'END:VALARM');
+    if (f.type === 'monthly') {
+      lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-P1D', 'DESCRIPTION:' + icsText(med.name + ' is due tomorrow'), 'END:VALARM');
+    }
+    lines.push('END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return lines.map(icsFold).join('\r\n') + '\r\n';
+}
+function downloadFile(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+const fileName = (s) => s.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'medicine';
+
+function calendarSheet(med, old) {
+  openSheet(`<h2>Add reminders to your Calendar</h2>
+    ${old ? `<div class="panel"><strong>First, remove the old reminders</strong>
+      <ol><li>Open the <strong>Calendar</strong> app and find <strong>Take ${esc(old.name)}</strong>.</li>
+      <li>Tap it, then <strong>Delete Event</strong>.</li><li>Choose <strong>Delete All Future Events</strong>.</li></ol></div>` : ''}
+    <ol><li>Tap the big button below.</li>
+      <li>When the phone asks, tap <strong>Add All</strong> (or <strong>Add to Calendar</strong>).</li>
+      <li>Your phone will now remind you at ${describe(med.freq).split(' · ')[1]}${med.freq.type === 'monthly' ? ', and the day before' : ''}.</li></ol>
+    <button class="btn btn-main" data-cal="${med.id}">Add to my Calendar</button>
+    <button class="btn btn-line" data-close>Not now</button>`);
+}
+function stopSheet(med) {
+  openSheet(`<h2>Stop ${esc(med.name)}?</h2>
+    <p style="margin:0">It will leave your list. Your quilt keeps its record.</p>
+    <div class="panel"><strong>Then remove its reminders</strong>
+      <ol><li>Open the <strong>Calendar</strong> app and find <strong>Take ${esc(med.name)}</strong>.</li>
+      <li>Tap it, then <strong>Delete Event</strong>.</li><li>Choose <strong>Delete All Future Events</strong>.</li></ol></div>
+    <button class="btn btn-main" data-confirmstop="${med.id}">Yes, I've stopped it</button>
+    <button class="btn btn-line" data-close>Keep it</button>`);
+}
+
+/* ---------- Pop-up sheet ---------- */
+let lastFocus = null;
+function openSheet(inner) {
+  lastFocus = document.activeElement;
+  document.getElementById('sheet').innerHTML = `<div class="sheet-bg" data-closebg><div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${inner}</div></div>`;
+  document.querySelector('.sheet').focus();
+}
+function closeSheet() {
+  document.getElementById('sheet').innerHTML = '';
+  if (lastFocus) lastFocus.focus();
+}
+
+/* =====================================================================
+   Taps and typing (one listener for everything)
+   ===================================================================== */
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button, [data-closebg]');
+  if (!t) return;
+  const ds = t.dataset;
+  if ('closebg' in ds) { if (e.target === t) closeSheet(); return; }
+
+  if (ds.take) { data.logs[ds.take] = { at: new Date().toISOString() }; save(); render(); }
+  else if (ds.undo) { delete data.logs[ds.undo]; save(); render(); }
+  else if (ds.later) { data.logs[ds.later] = { at: new Date().toISOString(), later: true }; save(); render(); }
+  else if ('tipdone' in ds) { localStorage.setItem('hr.tipDone', '1'); render(); }
+  else if (ds.cal) { const m = data.meds.find((x) => x.id === ds.cal); downloadFile(fileName(m.name) + '-reminders.ics', buildIcs(m), 'text/calendar'); }
+  else if (ds.stop) { stopSheet(data.meds.find((x) => x.id === ds.stop)); }
+  else if (ds.confirmstop) { endMed(data.meds.find((x) => x.id === ds.confirmstop)); save(); closeSheet(); render(); }
+  else if ('close' in ds) { closeSheet(); }
+  else if ('backup' in ds) { downloadFile('medicines-backup-' + todayKey() + '.json', JSON.stringify(data, null, 2), 'application/json'); }
+  else if (ds.month) { quiltMonth = new Date(quiltMonth.getFullYear(), quiltMonth.getMonth() + Number(ds.month), 1); render(); }
+  else if (ds.day) { quiltSel = ds.day; render(); }
+  else if ('print' in ds) { printMonth(); }
+  // Form controls
+  else if (ds.freq) {
+    const f = draft.freq;
+    if (ds.freq[0] === 'd') {
+      const n = Number(ds.freq[1]);
+      const defaults = { 1: ['08:00'], 2: ['08:00', '18:00'], 3: ['08:00', '13:00', '18:00'] }[n];
+      f.times = f.type === 'daily' && f.times.length === n ? f.times : defaults;
+      f.type = 'daily';
+    } else { f.type = ds.freq; f.times = [f.times[0] || '08:00']; }
+    render();
+  }
+  else if ('addtime' in ds) { draft.freq.times.push('12:00'); render(); }
+  else if (ds.deltime) { draft.freq.times.splice(Number(ds.deltime), 1); render(); }
+  else if (ds.weekday) { draft.freq.weekday = Number(ds.weekday); render(); }
+  else if (ds.mday) { draft.freq.monthDay = Math.min(28, Math.max(1, draft.freq.monthDay + Number(ds.mday))); render(); }
+  else if (ds.every) { draft.freq.every = Math.min(60, Math.max(2, draft.freq.every + Number(ds.every))); render(); }
+  else if (ds.fabric) { draft.fabric = ds.fabric; render(); }
+  else if ('save' in ds) { saveDraft(); }
+});
+
+document.addEventListener('input', (e) => {
+  const ds = e.target.dataset;
+  if (ds.draft) draft[ds.draft] = e.target.value;
+  else if (ds.time !== undefined) draft.freq.times[Number(ds.time)] = e.target.value;
+});
+
+document.addEventListener('change', (e) => {
+  if (!('restore' in e.target.dataset) || !e.target.files[0]) return;
+  e.target.files[0].text().then((txt) => {
+    let incoming;
+    try { incoming = JSON.parse(txt); } catch (err) { incoming = null; }
+    if (!incoming || !Array.isArray(incoming.meds) || !incoming.logs) {
+      openSheet(`<h2>That file didn't work</h2><p style="margin:0">Please choose a copy saved from this app.</p><button class="btn btn-main" data-close>OK</button>`);
+      return;
+    }
+    window.pendingRestore = incoming;
+    openSheet(`<h2>Bring back this copy?</h2>
+      <p style="margin:0">It has ${incoming.meds.filter((m) => !m.end).length} medicines and ${Object.keys(incoming.logs).length} recorded doses. It will <strong>replace</strong> everything on this phone now.</p>
+      <button class="btn btn-main" data-confirmrestore>Yes, replace</button><button class="btn btn-line" data-close>Cancel</button>`);
+  });
+  e.target.value = '';
+});
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-confirmrestore]') && window.pendingRestore) {
+    data = window.pendingRestore; window.pendingRestore = null; save(); closeSheet(); render();
+  }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.sheet')) closeSheet(); });
+
+window.addEventListener('hashchange', () => { if (!/^#(add|edit)/.test(location.hash)) draft = null; render(); view.focus(); window.scrollTo(0, 0); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.querySelector('#view input:focus')) render(); });
+setInterval(() => { if ((location.hash || '#today') === '#today' && !document.querySelector('.sheet')) render(); }, 60000);
+
+/* ---------- Home Screen icon: a little quilt drawn on the spot ---------- */
+(function drawIcon() {
+  const c = document.createElement('canvas'); c.width = c.height = 180;
+  const g = c.getContext('2d');
+  const cols = ['#A8442A', '#C98B2B', '#6F7F4F', '#3F6B6A', '#EAD9BC', '#7E2F1C', '#C98B2B', '#A8442A', '#6F7F4F'];
+  cols.forEach((col, i) => {
+    const x = (i % 3) * 60, y = Math.floor(i / 3) * 60;
+    g.fillStyle = col; g.fillRect(x, y, 60, 60);
+    g.strokeStyle = 'rgba(250,244,232,.8)'; g.lineWidth = 3; g.setLineDash([6, 5]);
+    g.strokeRect(x + 7, y + 7, 46, 46);
+  });
+  document.getElementById('touchIcon').href = c.toDataURL('image/png');
+})();
+
+render();
+</script>
+</body>
+</html>
