@@ -74,9 +74,9 @@ main { flex: 1; padding: 20px 20px 32px; display: flex; flex-direction: column; 
 .taken-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .taken-msg { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 600; color: #3E4A2A; }
 .loo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.loo .btn { flex-direction: column; gap: 2px; min-height: 76px; background: var(--card); color: var(--soil); border: 2px solid var(--line-strong); }
+.loo .btn { min-height: 68px; background: var(--card); color: var(--soil); border: 2px solid var(--line-strong); }
+.thread { background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 6px 10px; }
 .loo .btn:active { background: var(--card-done); }
-.loo .count { font-size: 17px; font-weight: 400; color: var(--muted); }
 .noted { background: var(--card); border: 2px solid var(--teal); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .shades { display: flex; flex-wrap: wrap; gap: 6px; }
 .shades button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid rgba(59,42,32,.35); }
@@ -370,25 +370,67 @@ function renderToday() {
 
 // The two discreet buttons, and after a tap, a small panel to undo or add the optional detail.
 function looBlock(k) {
-  const today = looOn(k);
-  const n1 = today.filter((e) => e.kind === 1).length, n2 = today.filter((e) => e.kind === 2).length;
   let html = `<div class="loo">
-    <button class="btn" data-loo="1"><span>No. 1</span><span class="count">${n1} today</span></button>
-    <button class="btn" data-loo="2"><span>No. 2</span><span class="count">${n2} today</span></button></div>
-    <button class="btn btn-line btn-small" data-early="${k}">+ Add one from earlier</button>`;
+    <button class="btn" data-loo="1">No. 1</button>
+    <button class="btn" data-loo="2">No. 2</button></div>`;
   const e = looOpen && data.loo.find((x) => x.id === looOpen);
-  if (!e) return html;
-  html += `<div class="noted" role="status">
-    <div class="taken-row"><div class="taken-msg"><span class="tick" aria-hidden="true">${TICK}</span>No. ${e.kind} noted at ${niceClock(new Date(e.at))}</div>
-      <button class="btn btn-line btn-small" data-looundo="${e.id}">Undo</button></div>`;
-  if (e.kind === 1) {
-    html += `<div class="small">Colour, if you like:</div>
-      <div class="shades">${SHADES.map(([c, name], i) => `<button style="background:${c}" aria-pressed="${e.shade === i}" aria-label="${name}" data-shade="${i}"></button>`).join('')}</div>`;
-  } else {
-    html += `<label for="loo-note" class="small" style="font-weight:400">A few words, if you like:</label>
-      <input id="loo-note" class="in" data-loonote="${e.id}" value="${esc(e.note)}" autocomplete="off">`;
+  if (e) {
+    html += `<div class="noted" role="status">
+      <div class="taken-row"><div class="taken-msg"><span class="tick" aria-hidden="true">${TICK}</span>No. ${e.kind} noted at ${niceClock(new Date(e.at))}</div>
+        <button class="btn btn-line btn-small" data-looundo="${e.id}">Undo</button></div>`;
+    if (e.kind === 1) {
+      html += `<div class="small">Colour, if you like:</div>
+        <div class="shades">${SHADES.map(([c, name], i) => `<button style="background:${c}" aria-pressed="${e.shade === i}" aria-label="${name}" data-shade="${i}"></button>`).join('')}</div>`;
+    } else {
+      html += `<label for="loo-note" class="small" style="font-weight:400">A few words, if you like:</label>
+        <input id="loo-note" class="in" data-loonote="${e.id}" value="${esc(e.note)}" autocomplete="off">`;
+    }
+    html += `<button class="btn btn-line btn-small" data-loodone>Done</button></div>`;
   }
-  return html + `<button class="btn btn-line btn-small" data-loodone>Done</button></div>`;
+  return html + `<div class="thread">${threadSvg(k)}</div>
+    <button class="btn btn-line btn-small" data-early="${k}">+ Add one from earlier</button>`;
+}
+
+/* ---------- The day's thread ----------
+   A seam from sun (6 am) to moon (midnight). No. 1 is a bead in its chosen colour,
+   No. 2 a four-hole button. Today has a needle at the current time, with the stitching
+   before it darker. No numbers or words, so it reads as decoration to anyone else. */
+function threadSvg(k) {
+  const X0 = 40, X1 = 280, Y = 58;
+  const xAt = (d) => {
+    const h = Math.max(6, d.getHours() + d.getMinutes() / 60);
+    return X0 + (X1 - X0) * (h - 6) / 18;
+  };
+  const isToday = k === todayKey();
+  const nowX = isToday ? xAt(new Date()) : X1;
+  const entries = looOn(k);
+  // Entries close together stack upwards so none is hidden.
+  let marks = '', lastX = -99, level = 0;
+  for (const e of entries) {
+    const x = xAt(new Date(e.at));
+    level = x - lastX < 19 ? (level + 1) % 3 : 0;
+    lastX = x;
+    const y = Y - level * 20;
+    if (e.kind === 1) {
+      const fill = e.shade != null ? SHADES[e.shade][0] : '#F4ECDD';
+      marks += `<circle cx="${x.toFixed(1)}" cy="${y}" r="9.5" fill="${fill}" stroke="#3B2A20" stroke-opacity=".45" stroke-width="1.5"/>`;
+    } else {
+      marks += `<g transform="translate(${x.toFixed(1)} ${y})"><rect x="-10" y="-10" width="20" height="20" rx="6" fill="#7E2F1C"/>
+        <g fill="#F4ECDD"><circle cx="-3.5" cy="-3.5" r="1.8"/><circle cx="3.5" cy="-3.5" r="1.8"/><circle cx="-3.5" cy="3.5" r="1.8"/><circle cx="3.5" cy="3.5" r="1.8"/></g></g>`;
+    }
+  }
+  const n1 = entries.filter((e) => e.kind === 1).length, n2 = entries.length - n1;
+  const tick = (h) => { const x = X0 + (X1 - X0) * (h - 6) / 18; return `<line x1="${x}" y1="${Y - 6}" x2="${x}" y2="${Y + 6}" stroke="#B9A07C" stroke-width="2"/>`; };
+  return `<svg viewBox="0 0 320 76" width="100%" role="img" aria-label="Day thread: ${n1} beads, ${n2} buttons">
+    <g fill="none" stroke="#C98B2B" stroke-width="2"><circle cx="16" cy="${Y}" r="7"/>
+      <path d="M16 ${Y - 13}v-4M16 ${Y + 13}v4M3 ${Y}h-4M29 ${Y}h4M7 ${Y - 9}l-3-3M25 ${Y - 9}l3-3M7 ${Y + 9}l-3 3M25 ${Y + 9}l3 3"/></g>
+    <path d="M302 ${Y - 8}a8.5 8.5 0 1 0 7 13.5a7.5 7.5 0 0 1-7-13.5z" fill="none" stroke="#3F6B6A" stroke-width="2"/>
+    ${tick(12)}${tick(18)}
+    <line x1="${X0}" y1="${Y}" x2="${X1}" y2="${Y}" stroke="#C9B494" stroke-width="2" stroke-dasharray="7 5"/>
+    <line x1="${X0}" y1="${Y}" x2="${nowX.toFixed(1)}" y2="${Y}" stroke="#7E2F1C" stroke-width="3" stroke-dasharray="7 5"/>
+    ${marks}
+    ${isToday ? `<g stroke="#3B2A20" stroke-width="2" fill="none"><line x1="${nowX.toFixed(1)}" y1="${Y + 13}" x2="${nowX.toFixed(1)}" y2="${Y - 44}"/><ellipse cx="${nowX.toFixed(1)}" cy="${Y - 48}" rx="2.5" ry="4" stroke-width="1.5"/></g>` : ''}
+  </svg>`;
 }
 
 function installTip() {
@@ -581,7 +623,7 @@ function renderQuilt() {
       <div><span class="rest"></span>Nothing due</div>
     </div>
     <div class="small">This month: ${totals.all} full days, ${totals.some} part days, ${totals.none} missed.</div>
-    <div class="card"><h2>${niceDate(selDate)}</h2><div class="day-list">${list}</div>
+    <div class="card"><h2>${niceDate(selDate)}</h2>${looOn(quiltSel).length ? `<div class="thread">${threadSvg(quiltSel)}</div>` : ''}<div class="day-list">${list}</div>
       ${isPast ? `<button class="btn btn-line btn-small" data-early="${quiltSel}">+ Add No. 1 or No. 2</button>` : ''}</div>
     <button class="btn btn-line" data-print>Print this month for the doctor</button>`;
 }
