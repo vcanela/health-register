@@ -718,7 +718,14 @@ document.addEventListener('click', (e) => {
   else if (ds.looundo) { data.loo = data.loo.filter((x) => x.id !== ds.looundo); looOpen = null; save(); render(); }
   else if (ds.shade) { const e = data.loo.find((x) => x.id === looOpen); if (e) { e.shade = e.shade === Number(ds.shade) ? null : Number(ds.shade); save(); render(); } }
   else if ('loodone' in ds) { looOpen = null; render(); }
-  else if (ds.loodel) { data.loo = data.loo.filter((x) => x.id !== ds.loodel); save(); render(); }
+  else if (ds.loodel) {
+    const e = data.loo.find((x) => x.id === ds.loodel);
+    if (e) openSheet(`<h2>Remove this entry?</h2>
+      <p style="margin:0">No. ${e.kind} at ${niceClock(new Date(e.at))} will be taken out of your record.</p>
+      <button class="btn btn-main" data-confirmloodel="${e.id}">Yes, remove it</button>
+      <button class="btn btn-line" data-close>Keep it</button>`);
+  }
+  else if (ds.confirmloodel) { data.loo = data.loo.filter((x) => x.id !== ds.confirmloodel); save(); closeSheet(); render(); }
   else if ('tipdone' in ds) { localStorage.setItem('hr.tipDone', '1'); render(); }
   else if (ds.cal) { const m = data.meds.find((x) => x.id === ds.cal); downloadFile(fileName(m.name) + '-reminders.ics', buildIcs(m), 'text/calendar'); }
   else if (ds.stop) { stopSheet(data.meds.find((x) => x.id === ds.stop)); }
