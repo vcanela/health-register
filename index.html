@@ -374,7 +374,8 @@ function looBlock(k) {
   const n1 = today.filter((e) => e.kind === 1).length, n2 = today.filter((e) => e.kind === 2).length;
   let html = `<div class="loo">
     <button class="btn" data-loo="1"><span>No. 1</span><span class="count">${n1} today</span></button>
-    <button class="btn" data-loo="2"><span>No. 2</span><span class="count">${n2} today</span></button></div>`;
+    <button class="btn" data-loo="2"><span>No. 2</span><span class="count">${n2} today</span></button></div>
+    <button class="btn btn-line btn-small" data-early="${k}">+ Add one from earlier</button>`;
   const e = looOpen && data.loo.find((x) => x.id === looOpen);
   if (!e) return html;
   html += `<div class="noted" role="status">
@@ -580,7 +581,8 @@ function renderQuilt() {
       <div><span class="rest"></span>Nothing due</div>
     </div>
     <div class="small">This month: ${totals.all} full days, ${totals.some} part days, ${totals.none} missed.</div>
-    <div class="card"><h2>${niceDate(selDate)}</h2><div class="day-list">${list}</div></div>
+    <div class="card"><h2>${niceDate(selDate)}</h2><div class="day-list">${list}</div>
+      ${isPast ? `<button class="btn btn-line btn-small" data-early="${quiltSel}">+ Add No. 1 or No. 2</button>` : ''}</div>
     <button class="btn btn-line" data-print>Print this month for the doctor</button>`;
 }
 
@@ -689,6 +691,45 @@ function stopSheet(med) {
 
 /* ---------- Pop-up sheet ---------- */
 let lastFocus = null;
+/* ---------- Adding a No. 1 / No. 2 at an earlier time ---------- */
+let early = null; // { day, kind, time, shade, note }
+function earlySheet(day) {
+  const now = new Date();
+  early = { day, kind: null, time: day === todayKey() ? pad(now.getHours()) + ':' + pad(now.getMinutes()) : '', shade: null, note: '' };
+  openSheet(earlyHtml());
+}
+function earlyHtml(error) {
+  const e = early;
+  let detail = '';
+  if (e.kind === 1) detail = `<div class="small">Colour, if you like:</div>
+    <div class="shades">${SHADES.map(([c, name], i) => `<button style="background:${c}" aria-pressed="${e.shade === i}" aria-label="${name}" data-earlyshade="${i}"></button>`).join('')}</div>`;
+  if (e.kind === 2) detail = `<label for="early-note" class="small" style="font-weight:400">A few words, if you like:</label>
+    <input id="early-note" class="in" data-earlynote value="${esc(e.note)}" autocomplete="off">`;
+  return `<h2>Add one from earlier</h2>
+    <div class="sub" style="color:var(--soil)">${niceDate(dateOf(e.day))}</div>
+    <div class="opts" role="group" aria-label="Which one">
+      <button class="opt" aria-pressed="${e.kind === 1}" data-earlykind="1">No. 1</button>
+      <button class="opt" aria-pressed="${e.kind === 2}" data-earlykind="2">No. 2</button></div>
+    <div class="field"><label for="early-time">At what time?</label>
+      <input id="early-time" class="in" type="time" value="${e.time}" data-earlytime></div>
+    ${detail}
+    <div class="error" role="alert">${error || ''}</div>
+    <button class="btn btn-main" data-earlysave>Save</button>
+    <button class="btn btn-line" data-close>Cancel</button>`;
+}
+// Redraws the open sheet without moving focus back to the page.
+function refreshSheet(html) { const sh = document.querySelector('.sheet'); if (sh) sh.innerHTML = html; }
+function saveEarly() {
+  const e = early;
+  if (!e.kind) return refreshSheet(earlyHtml('Please choose No. 1 or No. 2.'));
+  if (!e.time) return refreshSheet(earlyHtml('Please choose a time.'));
+  const [y, m, d] = e.day.split('-').map(Number), [h, min] = e.time.split(':').map(Number);
+  const at = new Date(y, m - 1, d, h, min);
+  if (at > new Date()) return refreshSheet(earlyHtml('That time is still to come. Please choose an earlier time.'));
+  data.loo.push({ id: uid(), kind: e.kind, at: at.toISOString(), shade: e.kind === 1 ? e.shade : null, note: e.kind === 2 ? e.note.trim() : '', added: true });
+  save(); early = null; closeSheet(); render();
+}
+
 function openSheet(inner) {
   lastFocus = document.activeElement;
   document.getElementById('sheet').innerHTML = `<div class="sheet-bg" data-closebg><div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${inner}</div></div>`;
@@ -711,6 +752,10 @@ document.addEventListener('click', (e) => {
   if (ds.take) { data.logs[ds.take] = { at: new Date().toISOString() }; save(); render(); }
   else if (ds.undo) { delete data.logs[ds.undo]; save(); render(); }
   else if (ds.later) { data.logs[ds.later] = { at: new Date().toISOString(), later: true }; save(); render(); }
+  else if (ds.early) { earlySheet(ds.early); }
+  else if (ds.earlykind) { early.kind = Number(ds.earlykind); refreshSheet(earlyHtml()); }
+  else if (ds.earlyshade) { const i = Number(ds.earlyshade); early.shade = early.shade === i ? null : i; refreshSheet(earlyHtml()); }
+  else if ('earlysave' in ds) { saveEarly(); }
   else if (ds.loo) {
     const e = { id: uid(), kind: Number(ds.loo), at: new Date().toISOString(), shade: null, note: '' };
     data.loo.push(e); looOpen = e.id; save(); render();
@@ -757,12 +802,23 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('input', (e) => {
   const ds = e.target.dataset;
-  if (ds.loonote) { const x = data.loo.find((y) => y.id === ds.loonote); if (x) { x.note = e.target.value; save(); } }
+  if ('earlytime' in ds) early.time = e.target.value;
+  else if ('earlynote' in ds) early.note = e.target.value;
+  else if (ds.loonote) { const x = data.loo.find((y) => y.id === ds.loonote); if (x) { x.note = e.target.value; save(); } }
   else if (ds.draft) draft[ds.draft] = e.target.value;
   else if (ds.time !== undefined) draft.freq.times[Number(ds.time)] = e.target.value;
 });
 
+// Medicine form time pickers: also listen for 'change' for the same reason.
+function ds_time(e) {
+  if (e.target.dataset.time === undefined || !draft) return false;
+  draft.freq.times[Number(e.target.dataset.time)] = e.target.value;
+  return true;
+}
 document.addEventListener('change', (e) => {
+  // iPhone time pickers may only report a 'change', so catch it here too.
+  if ('earlytime' in e.target.dataset) { early.time = e.target.value; return; }
+  if (ds_time(e)) return;
   if (!('restore' in e.target.dataset) || !e.target.files[0]) return;
   e.target.files[0].text().then((txt) => {
     let incoming;
