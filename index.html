@@ -73,6 +73,15 @@ main { flex: 1; padding: 20px 20px 32px; display: flex; flex-direction: column; 
 .btn-wide { width: 100%; }
 .taken-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .taken-msg { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 600; color: #3E4A2A; }
+.loo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.loo .btn { flex-direction: column; gap: 2px; min-height: 76px; background: var(--card); color: var(--soil); border: 2px solid var(--line-strong); }
+.loo .btn:active { background: var(--card-done); }
+.loo .count { font-size: 17px; font-weight: 400; color: var(--muted); }
+.noted { background: var(--card); border: 2px solid var(--teal); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.shades { display: flex; flex-wrap: wrap; gap: 6px; }
+.shades button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid rgba(59,42,32,.35); }
+.shades button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--soil); }
+.dot { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(59,42,32,.35); vertical-align: -3px; margin-left: 6px; }
 .open-msg { font-size: 20px; font-weight: 600; color: var(--muted); margin-bottom: -4px; }
 .tick { width: 36px; height: 36px; border-radius: 50%; background: var(--sage); color: #fff; display: flex; align-items: center; justify-content: center; flex: none; }
 .summary { display: flex; align-items: center; gap: 16px; background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 14px 16px; font-size: 22px; }
@@ -170,8 +179,11 @@ label, .lab { font-size: 20px; font-weight: 600; display: block; }
                       weekday: 0-6,             // weekly (0 = Sunday)
                       monthDay: 1-28,           // monthly
                       every: 2 } }],            // interval, in days, counted from start
-     logs: { 'medId|YYYY-MM-DD|HH:MM': { at: ISO time, later: true if recorded afterwards } }
+     logs: { 'medId|YYYY-MM-DD|HH:MM': { at: ISO time, later: true if recorded afterwards } },
+     loo: [{ id, kind: 1 | 2, at: ISO time, shade: 0-5 (No. 1 colour, optional), note: '' (No. 2, optional) }]
    }
+   On screen these are only ever called "No. 1" and "No. 2", so the phone can be used
+   in company. The printout for the doctor uses the clinical words.
 
    When a medicine's schedule changes, the old entry is ended and a new one
    starts today, so past quilt days still show what was due back then.
@@ -191,14 +203,19 @@ let data = load();
 let quiltMonth = null;   // first day of the month shown in the quilt
 let quiltSel = null;     // selected day key in the quilt
 let draft = null;        // medicine being added or edited
+let looOpen = null;      // id of the No. 1 / No. 2 entry whose optional detail is showing
+
+// Colours for No. 1, pale to dark, as on a hydration chart. Names are used only on the printout.
+const SHADES = [['#F7F3D6', 'Very pale'], ['#F0E08C', 'Pale yellow'], ['#E2C445', 'Yellow'], ['#C8971F', 'Dark yellow'], ['#8A5A1C', 'Amber or brown'], ['#C0504D', 'Pink or red']];
+const looOn = (k) => data.loo.filter((e) => keyOf(new Date(e.at)) === k).sort((a, b) => a.at.localeCompare(b.at));
 
 /* ---------- Saving and loading ---------- */
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (d && Array.isArray(d.meds) && d.logs) return d;
+    if (d && Array.isArray(d.meds) && d.logs) { d.loo = d.loo || []; return d; }
   } catch (e) {}
-  return { meds: [], logs: {} };
+  return { meds: [], logs: {}, loo: [] };
 }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
 
@@ -298,7 +315,7 @@ function renderToday() {
   const doses = dosesOn(k);
   const taken = doses.filter((d) => d.log).length;
   const greet = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening';
-  let html = `<div><div class="sub">${niceDate(now)}</div><h1>${greet}</h1></div>`;
+  let html = `<div><div class="sub">${niceDate(now)}</div><h1>${greet}</h1></div>` + looBlock(k);
 
   if (!data.meds.length) {
     html += `<div class="card"><h2>Welcome</h2>
@@ -349,6 +366,28 @@ function renderToday() {
   }
   html += installTip();
   view.innerHTML = html;
+}
+
+// The two discreet buttons, and after a tap, a small panel to undo or add the optional detail.
+function looBlock(k) {
+  const today = looOn(k);
+  const n1 = today.filter((e) => e.kind === 1).length, n2 = today.filter((e) => e.kind === 2).length;
+  let html = `<div class="loo">
+    <button class="btn" data-loo="1"><span>No. 1</span><span class="count">${n1} today</span></button>
+    <button class="btn" data-loo="2"><span>No. 2</span><span class="count">${n2} today</span></button></div>`;
+  const e = looOpen && data.loo.find((x) => x.id === looOpen);
+  if (!e) return html;
+  html += `<div class="noted" role="status">
+    <div class="taken-row"><div class="taken-msg"><span class="tick" aria-hidden="true">${TICK}</span>No. ${e.kind} noted at ${niceClock(new Date(e.at))}</div>
+      <button class="btn btn-line btn-small" data-looundo="${e.id}">Undo</button></div>`;
+  if (e.kind === 1) {
+    html += `<div class="small">Colour, if you like:</div>
+      <div class="shades">${SHADES.map(([c, name], i) => `<button style="background:${c}" aria-pressed="${e.shade === i}" aria-label="${name}" data-shade="${i}"></button>`).join('')}</div>`;
+  } else {
+    html += `<label for="loo-note" class="small" style="font-weight:400">A few words, if you like:</label>
+      <input id="loo-note" class="in" data-loonote="${e.id}" value="${esc(e.note)}" autocomplete="off">`;
+  }
+  return html + `<button class="btn btn-line btn-small" data-loodone>Done</button></div>`;
 }
 
 function installTip() {
@@ -509,13 +548,22 @@ function renderQuilt() {
   const selDate = dateOf(quiltSel);
   const isPast = quiltSel <= todayKey();
 
-  let list = sel.doses.length ? '' : `<div class="small">Nothing was due on this day.</div>`;
+  // Medicines and No. 1 / No. 2 entries together, in time order.
+  const items = [];
   for (const d of sel.doses) {
     const right = d.log
       ? `<span><strong>${d.log.later ? 'Recorded later' : niceClock(new Date(d.log.at))}</strong></span>`
       : isPast ? `<button class="btn btn-line btn-small" data-later="${esc(d.slot)}" aria-label="Mark ${esc(d.med.name)} as taken">Mark as taken</button>` : `<span class="small">to come</span>`;
-    list += `<div class="day-item"><div><strong>${niceTime(d.time)}</strong> · ${esc(d.med.name)}${!d.log && isPast && quiltSel < todayKey() ? '<div class="small">not recorded</div>' : ''}</div>${right}</div>`;
+    items.push([d.time, `<div class="day-item"><div><strong>${niceTime(d.time)}</strong> · ${esc(d.med.name)}${!d.log && isPast && quiltSel < todayKey() ? '<div class="small">not recorded</div>' : ''}</div>${right}</div>`]);
   }
+  for (const e of looOn(quiltSel)) {
+    const at = new Date(e.at), hm = pad(at.getHours()) + ':' + pad(at.getMinutes());
+    const extra = e.kind === 1 && e.shade != null ? `<span class="dot" style="background:${SHADES[e.shade][0]}" aria-label="${SHADES[e.shade][1]}"></span>` : '';
+    items.push([hm, `<div class="day-item"><div><strong>${niceTime(hm)}</strong> · No. ${e.kind}${extra}${e.note ? `<div class="small">${esc(e.note)}</div>` : ''}</div>
+      <button class="btn btn-line btn-small" data-loodel="${e.id}" aria-label="Remove No. ${e.kind} at ${niceTime(hm)}">Remove</button></div>`]);
+  }
+  items.sort((a, b) => a[0].localeCompare(b[0]));
+  const list = items.length ? items.map((x) => x[1]).join('') : `<div class="small">Nothing recorded on this day.</div>`;
 
   view.innerHTML = `<div><div class="sub">Your record</div><h1>My quilt</h1></div>
     <div class="sub" style="color:var(--soil)">Every day you take all your medicines, a new patch is sewn in.</div>
@@ -548,8 +596,22 @@ function printMonth() {
       rows += `<tr><td>${niceDate(dateOf(k), { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${niceTime(d.time)}</td><td>${esc(d.med.name)}</td><td>${esc(d.med.dose)}</td><td>${status}</td></tr>`;
     }
   }
-  document.getElementById('print').innerHTML = `<h1>Medicine record: ${quiltMonth.toLocaleDateString('en-NZ', { month: 'long', year: 'numeric' })}</h1>
-    <table><thead><tr><th>Date</th><th>Due</th><th>Medicine</th><th>Amount</th><th>Record</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No doses recorded this month.</td></tr>'}</tbody></table>`;
+  // Urination and bowel motions, one row per day, in clinical words.
+  let elim = '';
+  for (let day = 1; day <= daysIn; day++) {
+    const k = keyOf(new Date(y, mo, day));
+    if (k > todayKey()) break;
+    const es = looOn(k);
+    if (!es.length) continue;
+    const u = es.filter((e) => e.kind === 1), b = es.filter((e) => e.kind === 2);
+    const fmt = (e) => niceClock(new Date(e.at)) + (e.kind === 1 && e.shade != null ? ' (' + SHADES[e.shade][1].toLowerCase() + ')' : '') + (e.note ? ' (' + esc(e.note) + ')' : '');
+    elim += `<tr><td>${niceDate(dateOf(k), { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${u.length}</td><td>${u.map(fmt).join(', ')}</td><td>${b.length}</td><td>${b.map(fmt).join(', ')}</td></tr>`;
+  }
+  const month = quiltMonth.toLocaleDateString('en-NZ', { month: 'long', year: 'numeric' });
+  document.getElementById('print').innerHTML = `<h1>Medicine record: ${month}</h1>
+    <table><thead><tr><th>Date</th><th>Due</th><th>Medicine</th><th>Amount</th><th>Record</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No doses recorded this month.</td></tr>'}</tbody></table>
+    <h1 style="margin-top:18pt">Urination and bowel motions: ${month}</h1>
+    <table><thead><tr><th>Date</th><th>Urination</th><th>Times (urine colour)</th><th>Bowel motions</th><th>Times (description)</th></tr></thead><tbody>${elim || '<tr><td colspan="5">Nothing recorded this month.</td></tr>'}</tbody></table>`;
   window.print();
 }
 
@@ -649,6 +711,14 @@ document.addEventListener('click', (e) => {
   if (ds.take) { data.logs[ds.take] = { at: new Date().toISOString() }; save(); render(); }
   else if (ds.undo) { delete data.logs[ds.undo]; save(); render(); }
   else if (ds.later) { data.logs[ds.later] = { at: new Date().toISOString(), later: true }; save(); render(); }
+  else if (ds.loo) {
+    const e = { id: uid(), kind: Number(ds.loo), at: new Date().toISOString(), shade: null, note: '' };
+    data.loo.push(e); looOpen = e.id; save(); render();
+  }
+  else if (ds.looundo) { data.loo = data.loo.filter((x) => x.id !== ds.looundo); looOpen = null; save(); render(); }
+  else if (ds.shade) { const e = data.loo.find((x) => x.id === looOpen); if (e) { e.shade = e.shade === Number(ds.shade) ? null : Number(ds.shade); save(); render(); } }
+  else if ('loodone' in ds) { looOpen = null; render(); }
+  else if (ds.loodel) { data.loo = data.loo.filter((x) => x.id !== ds.loodel); save(); render(); }
   else if ('tipdone' in ds) { localStorage.setItem('hr.tipDone', '1'); render(); }
   else if (ds.cal) { const m = data.meds.find((x) => x.id === ds.cal); downloadFile(fileName(m.name) + '-reminders.ics', buildIcs(m), 'text/calendar'); }
   else if (ds.stop) { stopSheet(data.meds.find((x) => x.id === ds.stop)); }
@@ -680,7 +750,8 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('input', (e) => {
   const ds = e.target.dataset;
-  if (ds.draft) draft[ds.draft] = e.target.value;
+  if (ds.loonote) { const x = data.loo.find((y) => y.id === ds.loonote); if (x) { x.note = e.target.value; save(); } }
+  else if (ds.draft) draft[ds.draft] = e.target.value;
   else if (ds.time !== undefined) draft.freq.times[Number(ds.time)] = e.target.value;
 });
 
@@ -702,14 +773,14 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-confirmrestore]') && window.pendingRestore) {
-    data = window.pendingRestore; window.pendingRestore = null; save(); closeSheet(); render();
+    data = window.pendingRestore; data.loo = data.loo || []; window.pendingRestore = null; save(); closeSheet(); render();
   }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.sheet')) closeSheet(); });
 
-window.addEventListener('hashchange', () => { if (!/^#(add|edit)/.test(location.hash)) draft = null; render(); view.focus(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { if (!/^#(add|edit)/.test(location.hash)) draft = null; looOpen = null; render(); view.focus(); window.scrollTo(0, 0); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.querySelector('#view input:focus')) render(); });
-setInterval(() => { if ((location.hash || '#today') === '#today' && !document.querySelector('.sheet')) render(); }, 60000);
+setInterval(() => { if ((location.hash || '#today') === '#today' && !document.querySelector('.sheet') && !document.querySelector('#view input:focus')) render(); }, 60000);
 
 /* ---------- Home Screen icon: a little quilt drawn on the spot ---------- */
 (function drawIcon() {
