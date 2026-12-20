@@ -73,9 +73,10 @@ main { flex: 1; padding: 20px 20px 32px; display: flex; flex-direction: column; 
 .btn-wide { width: 100%; }
 .taken-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .taken-msg { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 600; color: #3E4A2A; }
+.open-msg { font-size: 20px; font-weight: 600; color: var(--muted); margin-bottom: -4px; }
 .tick { width: 36px; height: 36px; border-radius: 50%; background: var(--sage); color: #fff; display: flex; align-items: center; justify-content: center; flex: none; }
 .summary { display: flex; align-items: center; gap: 16px; background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 14px 16px; font-size: 22px; }
-.mini { display: grid; grid-template-columns: repeat(4, 26px); gap: 4px; }
+.mini { display: flex; flex-wrap: wrap; gap: 4px; max-width: 116px; flex: none; }
 .mini > div { width: 26px; height: 26px; border-radius: 4px; }
 .empty-patch { background: var(--linen); outline: 2px dashed #B9A07C; outline-offset: -2px; }
 .coming { border: 2px dashed #B9A07C; border-radius: 18px; padding: 14px 16px; display: flex; gap: 14px; align-items: center; }
@@ -182,6 +183,8 @@ const FABRICS = {
   p5: 'Brick gingham', p6: 'Brick with gold spots', p7: 'Sage stripe', p8: 'Teal spot'
 };
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+// An empty box: the button shows what tapping it will do (tick it off).
+const BOX = '<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="3" y="3" width="18" height="18" rx="4"/></svg>';
 const TICK = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>';
 
 let data = load();
@@ -299,7 +302,7 @@ function renderToday() {
 
   if (!data.meds.length) {
     html += `<div class="card"><h2>Welcome</h2>
-      <p style="margin:0">Add your medicines and this page will show what to take each day. Tap the big button when you've taken one, and a patch is sewn into your quilt.</p>
+      <p style="margin:0">Add your medicines and this page will show what to take each day. Tap <strong>Mark as taken</strong> each time you take one, and a patch is sewn into your quilt.</p>
       <a class="btn btn-main" href="#add">Add your first medicine</a></div>`;
     html += installTip();
     view.innerHTML = html;
@@ -327,7 +330,8 @@ function renderToday() {
       ${d.log
         ? `<div class="taken-row"><div class="taken-msg"><span class="tick" aria-hidden="true">${TICK}</span>Taken at ${niceClock(new Date(d.log.at))}</div>
              <button class="btn btn-line btn-small" data-undo="${esc(d.slot)}" aria-label="Undo: ${esc(d.med.name)} not taken">Undo</button></div>`
-        : `<button class="btn btn-main" data-take="${esc(d.slot)}">${TICK} I've taken it</button>`}
+        : `<div class="open-msg">Not taken yet</div>
+           <button class="btn btn-main" data-take="${esc(d.slot)}" aria-label="Mark ${esc(d.med.name)} as taken">${BOX} Mark as taken</button>`}
     </div>`;
   }
 
@@ -352,7 +356,7 @@ function installTip() {
   if (standalone || localStorage.getItem('hr.tipDone')) return '';
   return `<div class="panel"><h2>Keep this on your Home Screen</h2>
     <p style="margin:0">In Safari, tap the Share button (a square with an arrow), then <strong>Add to Home Screen</strong>. It will open like an app, and your records stay safe.</p>
-    <button class="btn btn-line btn-small" data-tipdone>Got it</button></div>`;
+    <button class="btn btn-line btn-small" data-tipdone>Hide this tip</button></div>`;
 }
 
 /* ---------- Medicines list ---------- */
@@ -369,7 +373,7 @@ function renderMeds() {
         <a class="btn btn-line btn-small" href="#edit/${m.id}">Change</a>
         <button class="btn btn-line btn-small" data-cal="${m.id}">Calendar</button>
       </div>
-      <button class="btn btn-line btn-small" data-stop="${m.id}">I've stopped taking this</button>
+      <button class="btn btn-line btn-small" data-stop="${m.id}">Stop this medicine</button>
     </div>`;
   }
   html += `<div class="panel" style="margin-top:12px"><h2>Keep a copy safe</h2>
@@ -509,7 +513,7 @@ function renderQuilt() {
   for (const d of sel.doses) {
     const right = d.log
       ? `<span><strong>${d.log.later ? 'Recorded later' : niceClock(new Date(d.log.at))}</strong></span>`
-      : isPast ? `<button class="btn btn-line btn-small" data-later="${esc(d.slot)}" aria-label="I took ${esc(d.med.name)} but forgot to record it">I took it</button>` : `<span class="small">to come</span>`;
+      : isPast ? `<button class="btn btn-line btn-small" data-later="${esc(d.slot)}" aria-label="Mark ${esc(d.med.name)} as taken">Mark as taken</button>` : `<span class="small">to come</span>`;
     list += `<div class="day-item"><div><strong>${niceTime(d.time)}</strong> · ${esc(d.med.name)}${!d.log && isPast && quiltSel < todayKey() ? '<div class="small">not recorded</div>' : ''}</div>${right}</div>`;
   }
 
@@ -617,7 +621,7 @@ function stopSheet(med) {
     <div class="panel"><strong>Then remove its reminders</strong>
       <ol><li>Open the <strong>Calendar</strong> app and find <strong>Take ${esc(med.name)}</strong>.</li>
       <li>Tap it, then <strong>Delete Event</strong>.</li><li>Choose <strong>Delete All Future Events</strong>.</li></ol></div>
-    <button class="btn btn-main" data-confirmstop="${med.id}">Yes, I've stopped it</button>
+    <button class="btn btn-main" data-confirmstop="${med.id}">Yes, stop it</button>
     <button class="btn btn-line" data-close>Keep it</button>`);
 }
 
