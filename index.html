@@ -309,7 +309,7 @@ function render() {
   else if (route === 'add') renderForm(null);
   else if (route === 'edit') renderForm(arg);
   else if (route === 'quilt') renderQuilt();
-  else if (route === 'readings') renderReadings();
+  else if (route === 'readings') renderReadings(arg);
   else renderToday();
 }
 
@@ -608,6 +608,10 @@ function renderQuilt() {
     const d = new Date(r.at), hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
     items.push([hm, `<div class="day-item"><div><strong>${niceTime(hm)}</strong> · Blood pressure ${bpText(r)}${r.pulse ? `<div class="small">pulse ${r.pulse}</div>` : ''}</div></div>`]);
   }
+  for (const r of wtOf().filter((x) => keyOf(new Date(x.at)) === quiltSel)) {
+    const d = new Date(r.at), hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    items.push([hm, `<div class="day-item"><div><strong>${niceTime(hm)}</strong> · Weight ${kgText(r.kg)}</div></div>`]);
+  }
   for (const e of looOn(quiltSel)) {
     const at = new Date(e.at), hm = pad(at.getHours()) + ':' + pad(at.getMinutes());
     const extra = e.kind === 1 && e.shade != null ? `<span class="dot" style="background:${SHADES[e.shade][0]}" aria-label="${SHADES[e.shade][1]}"></span>` : '';
@@ -660,12 +664,21 @@ function whenText(iso) {
   return day + ', ' + niceClock(d);
 }
 
-function renderReadings() {
+// The Readings tab: a switch at the top, then the page for that kind of reading.
+function renderReadings(arg) {
+  const kind = arg === 'weight' ? 'weight' : 'bp';
+  view.innerHTML = `<div><div class="sub">Your readings</div><h1>${kind === 'bp' ? 'Blood pressure' : 'Weight'}</h1></div>
+    <div class="opts" role="group" aria-label="Which reading">
+      <button class="opt" aria-pressed="${kind === 'bp'}" data-rview="">Blood pressure</button>
+      <button class="opt" aria-pressed="${kind === 'weight'}" data-rview="weight">Weight</button></div>`
+    + (kind === 'bp' ? renderBpPage() : renderWeightPage());
+}
+
+function renderBpPage() {
   const all = bpOf();
   const last = all[all.length - 1];
   const t = data.settings.bpTarget;
-  const rem = data.settings.bpReminder;
-  let html = `<div><div class="sub">Your readings</div><h1>Blood pressure</h1></div>`;
+  let html = '';
 
   if (last) {
     html += `<div class="card" style="gap:6px">
@@ -693,11 +706,7 @@ function renderReadings() {
   html += `<div class="panel"><h2>Your doctor's target</h2>
     <p style="margin:0">${t ? `Below <strong>${t.sys} / ${t.dia}</strong>. Readings at or above it get a small marker.` : 'Not set. If your doctor has given you a target, add it here.'}</p>
     <button class="btn btn-line btn-small" data-bptarget>${t ? 'Change target' : 'Set target'}</button></div>`;
-  html += `<div class="panel"><h2>Reminder to check</h2>
-    <p style="margin:0">${rem ? describe(rem.freq) : 'Off. Your Calendar can remind you when to take a reading.'}</p>
-    <button class="btn btn-line btn-small" data-bprem>${rem ? 'Change reminder' : 'Set a reminder'}</button>
-    ${rem ? `<button class="btn btn-line btn-small" data-bpremcal>Add to Calendar again</button><button class="btn btn-line btn-small" data-bpremoff>Turn reminder off</button>` : ''}</div>`;
-  view.innerHTML = html;
+  return html + remPanel('bp');
 }
 
 /* ---------- The chart: two stitched threads, top numbers and bottom numbers ---------- */
@@ -802,44 +811,190 @@ function saveTarget() {
   data.settings.bpTarget = { sys, dia }; save(); closeSheet(); render();
 }
 
-/* ---------- Reminder to check (a calendar event, like the medicines) ---------- */
-const remAsMed = (rem) => ({ id: rem.id, name: 'blood pressure', freq: rem.freq, start: rem.start, end: null });
-const BP_ICS = { summary: 'Check blood pressure', desc: 'Open the Medicines app and add the reading', hash: '#readings', alarm: 'Time to check your blood pressure' };
-function remSheet() {
-  const cur = data.settings.bpReminder;
-  remDraft = cur ? JSON.parse(JSON.stringify(cur.freq)) : { type: 'daily', times: ['08:00'], weekday: new Date().getDay(), monthDay: 1, every: 2 };
+/* ---------- Reminders to check (calendar events, like the medicines) ----------
+   One set of functions for every kind of reading; REMS says what differs. */
+const REMS = {
+  bp: { key: 'bpReminder', title: 'Check blood pressure', file: 'blood-pressure-reminder.ics', hash: '#readings',
+        desc: 'Open the Medicines app and add the reading', alarm: 'Time to check your blood pressure', first: 'd1' },
+  weight: { key: 'weightReminder', title: 'Weigh yourself', file: 'weight-reminder.ics', hash: '#readings/weight',
+        desc: 'Open the Medicines app and add your weight', alarm: 'Time to weigh yourself', first: 'w' }
+};
+let remKind = 'bp';
+const remAsMed = (rem) => ({ id: rem.id, name: 'reading', freq: rem.freq, start: rem.start, end: null });
+const remIcs = (kind) => { const R = REMS[kind]; return buildIcs(remAsMed(data.settings[R.key]), { summary: R.title, desc: R.desc, hash: R.hash, alarm: R.alarm }); };
+function remSheet(kind) {
+  remKind = kind;
+  const cur = data.settings[REMS[kind].key];
+  const weekly = REMS[kind].first === 'w';
+  remDraft = cur ? JSON.parse(JSON.stringify(cur.freq)) : { type: weekly ? 'weekly' : 'daily', times: ['08:00'], weekday: new Date().getDay(), monthDay: 1, every: 2 };
   openSheet(remHtml());
 }
 function remHtml() {
   const f = remDraft;
   const choice = f.type === 'weekly' ? 'w' : 'd' + f.times.length;
   const opts = [['d1', 'Every morning'], ['d2', 'Morning and evening'], ['w', 'Once a week']];
-  let html = `<h2>Reminder to check</h2>
+  let html = `<h2>Reminder: ${REMS[remKind].title.toLowerCase()}</h2>
     <div class="opts" style="grid-template-columns:1fr" role="group" aria-label="How often">${opts.map(([v, l]) => `<button class="opt" aria-pressed="${choice === v}" data-remfreq="${v}">${l}</button>`).join('')}</div>`;
   if (f.type === 'weekly') html += `<div class="lab">On which day?</div><div class="days7">${WEEKDAYS.map((w, i) => `<button class="opt" aria-pressed="${f.weekday === i}" data-remday="${i}" aria-label="${w}">${w.slice(0, 2)}</button>`).join('')}</div>`;
   html += `<div class="lab">At what time${f.times.length > 1 ? 's' : ''}?</div>` + f.times.map((tm, i) => `<input class="in" type="time" value="${tm}" data-remtime="${i}" aria-label="Time ${i + 1}">`).join('');
   return html + `<button class="btn btn-main" data-remsave>Save reminder</button><button class="btn btn-line" data-close>Cancel</button>`;
 }
-const removeOldBpSteps = `<div class="panel"><strong>First, remove the old reminder</strong>
-  <ol><li>Open the <strong>Calendar</strong> app and find <strong>Check blood pressure</strong>.</li>
+const removeOldSteps = (kind, heading) => `<div class="panel"><strong>${heading}</strong>
+  <ol><li>Open the <strong>Calendar</strong> app and find <strong>${REMS[kind].title}</strong>.</li>
   <li>Tap it, then <strong>Delete Event</strong>.</li><li>Choose <strong>Delete All Future Events</strong>.</li></ol></div>`;
 function saveRem() {
-  const f = remDraft;
+  const f = remDraft, R = REMS[remKind];
   f.times = [...new Set(f.times.filter(Boolean))].sort();
   if (!f.times.length) f.times = ['08:00'];
-  const had = !!data.settings.bpReminder;
-  data.settings.bpReminder = { id: uid(), start: todayKey(), freq: f };
+  const had = !!data.settings[R.key];
+  data.settings[R.key] = { id: uid(), start: todayKey(), freq: f };
   save(); render();
-  openSheet(`<h2>Add the reminder to your Calendar</h2>${had ? removeOldBpSteps : ''}
+  openSheet(`<h2>Add the reminder to your Calendar</h2>${had ? removeOldSteps(remKind, 'First, remove the old reminder') : ''}
     <ol><li>Tap the big button below.</li><li>When the phone asks, tap <strong>Add All</strong> (or <strong>Add to Calendar</strong>).</li></ol>
-    <button class="btn btn-main" data-bpremcal>Add to my Calendar</button><button class="btn btn-line" data-close>Not now</button>`);
+    <button class="btn btn-main" data-remcal="${remKind}">Add to my Calendar</button><button class="btn btn-line" data-close>Not now</button>`);
 }
-function remOffSheet() {
-  openSheet(`<h2>Turn the reminder off?</h2>
-    <div class="panel"><strong>Then remove it from your Calendar</strong>
-      <ol><li>Open the <strong>Calendar</strong> app and find <strong>Check blood pressure</strong>.</li>
-      <li>Tap it, then <strong>Delete Event</strong>.</li><li>Choose <strong>Delete All Future Events</strong>.</li></ol></div>
-    <button class="btn btn-main" data-remoffyes>Yes, turn it off</button><button class="btn btn-line" data-close>Keep it</button>`);
+function remOffSheet(kind) {
+  openSheet(`<h2>Turn the reminder off?</h2>${removeOldSteps(kind, 'Then remove it from your Calendar')}
+    <button class="btn btn-main" data-remoffyes="${kind}">Yes, turn it off</button><button class="btn btn-line" data-close>Keep it</button>`);
+}
+function remPanel(kind) {
+  const rem = data.settings[REMS[kind].key];
+  return `<div class="panel"><h2>Reminder</h2>
+    <p style="margin:0">${rem ? describe(rem.freq) : 'Off. Your Calendar can remind you.'}</p>
+    <button class="btn btn-line btn-small" data-rem="${kind}">${rem ? 'Change reminder' : 'Set a reminder'}</button>
+    ${rem ? `<button class="btn btn-line btn-small" data-remcal="${kind}">Add to Calendar again</button><button class="btn btn-line btn-small" data-remoff="${kind}">Turn reminder off</button>` : ''}</div>`;
+}
+
+/* =====================================================================
+   Weight
+   data.readings: { id, type: 'weight', at, kg, note }
+   data.settings.weightTarget: kg from the doctor, or null (shown as a line, no markers)
+   ===================================================================== */
+let wtDays = 28;     // chart range: 28 days or 91 days
+let wtDraft = null;
+const wtOf = () => data.readings.filter((r) => r.type === 'weight').sort((a, b) => a.at.localeCompare(b.at));
+const kgText = (kg) => (Math.round(kg * 10) / 10).toFixed(1) + ' kg';
+
+function renderWeightPage() {
+  const all = wtOf(), last = all[all.length - 1], t = data.settings.weightTarget;
+  let html = '';
+  if (last) {
+    // Plain-words change against the reading closest to two weeks before, if there is one.
+    const ref = [...all].reverse().find((r) => new Date(r.at) <= addDays(new Date(last.at), -12));
+    let change = '';
+    if (ref) {
+      const diff = Math.round((last.kg - ref.kg) * 10) / 10;
+      const since = niceDate(new Date(ref.at), { day: 'numeric', month: 'long' });
+      change = diff === 0 ? `The same as on ${since}` : `${Math.abs(diff).toFixed(1)} kg ${diff > 0 ? 'more' : 'less'} than on ${since}`;
+    }
+    html += `<div class="card" style="gap:6px">
+      <div class="small">Latest · ${whenText(last.at)}</div>
+      <div class="serif" style="font-size:46px;line-height:1.1;color:var(--brick-dark)">${kgText(last.kg)}</div>
+      ${change ? `<div class="sub">${change}</div>` : ''}${last.note ? `<div class="small">${esc(last.note)}</div>` : ''}
+    </div>`;
+  } else {
+    html += `<div class="card"><p style="margin:0">No weights yet. Weigh yourself at about the same time of day, then tap the button below.</p></div>`;
+  }
+  html += `<button class="btn btn-main" data-wtadd>+ Add weight</button>`;
+  if (all.length) html += weightChart(all);
+  const recent = all.slice(-10).reverse();
+  if (recent.length) {
+    html += `<div class="card"><h2>Recent</h2><div class="day-list">${recent.map((r) => `<div class="day-item">
+      <div><strong>${kgText(r.kg)}</strong><div class="small">${whenText(r.at)}${r.note ? ' · ' + esc(r.note) : ''}</div></div>
+      <button class="btn btn-line btn-small" data-wtdel="${r.id}" aria-label="Remove ${kgText(r.kg)}">Remove</button></div>`).join('')}</div></div>`;
+  }
+  html += `<div class="panel"><h2>Your doctor's target</h2>
+    <p style="margin:0">${t ? `<strong>${kgText(t)}</strong>, shown as a dotted line on the chart.` : 'Not set. If your doctor has given you a weight to aim for, add it here.'}</p>
+    <button class="btn btn-line btn-small" data-wttarget>${t ? 'Change target' : 'Set target'}</button></div>`;
+  return html + remPanel('weight');
+}
+
+function weightChart(all) {
+  const end = new Date(), start = addDays(end, -wtDays);
+  const pts = all.filter((r) => new Date(r.at) >= start);
+  const W = 320, H = 180, L = 34, R = 10, T = 12, B = 26;
+  const t = data.settings.weightTarget;
+  const vals = pts.map((r) => r.kg).concat(t ? [t] : []);
+  let lo = Math.floor(Math.min(...vals) - 2), hi = Math.ceil(Math.max(...vals) + 2);
+  const step = hi - lo > 12 ? 5 : 2;
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const x = (iso) => L + (W - L - R) * (new Date(iso) - start) / (end - start);
+  const y = (v) => T + (H - T - B) * (hi - v) / (hi - lo);
+  let svg = '';
+  for (let v = lo; v <= hi; v += step) svg += `<line x1="${L}" y1="${y(v)}" x2="${W - R}" y2="${y(v)}" stroke="#E2D3B8"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#5C4535">${v}</text>`;
+  if (t) svg += `<line x1="${L}" y1="${y(t)}" x2="${W - R}" y2="${y(t)}" stroke="#3B2A20" stroke-width="1.5" stroke-dasharray="2 4"/>`;
+  if (pts.length > 1) svg += `<polyline points="${pts.map((r) => x(r.at).toFixed(1) + ',' + y(r.kg).toFixed(1)).join(' ')}" fill="none" stroke="#C98B2B" stroke-width="3" stroke-dasharray="8 4" stroke-linejoin="round"/>`;
+  for (const r of pts) {
+    const px = x(r.at).toFixed(1), on = r.id === chartPick;
+    svg += `<g data-rpt="${r.id}" style="cursor:pointer"><rect x="${px - 12}" y="${y(r.kg) - 14}" width="24" height="28" fill="transparent"/>
+      <circle cx="${px}" cy="${y(r.kg)}" r="${on ? 7 : 5}" fill="#A8442A" stroke="#FFFBF4" stroke-width="2"/></g>`;
+  }
+  const fmt = (d) => d.toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' });
+  svg += `<text x="${L}" y="${H - 6}" font-size="11" fill="#5C4535">${fmt(start)}</text><text x="${W - R}" y="${H - 6}" text-anchor="end" font-size="11" fill="#5C4535">Today</text>`;
+  const pick = pts.find((r) => r.id === chartPick);
+  return `<div class="card"><h2>Over time</h2>
+    <div class="opts" role="group" aria-label="How far back">${[[28, 'Last 4 weeks'], [91, 'Last 3 months']].map(([d, l]) => `<button class="opt" style="min-height:48px;font-size:18px" aria-pressed="${wtDays === d}" data-wtdays="${d}">${l}</button>`).join('')}</div>
+    ${pts.length ? `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Weight over time: ${pts.length} readings">${svg}</svg>` : '<div class="small">No weights in this time.</div>'}
+    ${t ? '<div class="legend" style="grid-template-columns:1fr"><div><span style="height:0;border-top:3px dotted #3B2A20;border-radius:0"></span>Your target</div></div>' : ''}
+    <div class="small" aria-live="polite">${pick ? `<strong style="color:var(--soil)">${kgText(pick.kg)}</strong> · ${whenText(pick.at)}${pick.note ? ' · ' + esc(pick.note) : ''}` : 'Tap a point on the chart to see it.'}</div></div>`;
+}
+
+function wtSheet() {
+  wtDraft = { kg: '', note: '', day: todayKey(), time: nowHM(), warned: false };
+  openSheet(wtHtml());
+}
+function wtHtml(msg) {
+  const w = wtDraft;
+  return `<h2>Add weight</h2>
+    <div class="field"><label for="wt-kg">Weight in kg</label>
+      <input id="wt-kg" class="in bp-in" type="text" inputmode="decimal" maxlength="5" value="${esc(w.kg)}" data-wt="kg" autocomplete="off" placeholder="72.5"></div>
+    <div class="field"><div class="lab">When?</div>
+      <div style="display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px">
+        <input class="in" style="padding:0 10px" type="date" max="${todayKey()}" value="${w.day}" data-wtday aria-label="Date">
+        <input class="in" style="padding:0 10px" type="time" value="${w.time}" data-wttime aria-label="Time"></div></div>
+    <div class="field"><label for="wt-note">A note, if you like</label>
+      <input id="wt-note" class="in" value="${esc(w.note)}" data-wt="note" autocomplete="off" placeholder="for example, after breakfast"></div>
+    <div class="error" role="alert">${msg || ''}</div>
+    <button class="btn btn-main" data-wtsave>${w.warned ? 'Save anyway' : 'Save'}</button>
+    <button class="btn btn-line" data-close>Cancel</button>`;
+}
+function saveWt() {
+  const w = wtDraft;
+  const kg = parseFloat(String(w.kg).replace(',', '.'));
+  if (!kg) return refreshSheet(wtHtml('Please fill in your weight.'));
+  if (!w.day || !w.time) return refreshSheet(wtHtml('Please choose when.'));
+  const [yy, mm, dd] = w.day.split('-').map(Number), [h, mi] = w.time.split(':').map(Number);
+  const at = new Date(yy, mm - 1, dd, h, mi);
+  if (at > new Date()) return refreshSheet(wtHtml('That time is still to come. Please choose an earlier time.'));
+  // Soft check for typing slips: outside a realistic range, or a big jump from the last weight.
+  const prev = wtOf().filter((r) => r.at < at.toISOString()).pop();
+  const odd = kg < 25 || kg > 250 || (prev && Math.abs(kg - prev.kg) > 5);
+  if (odd && !w.warned) {
+    w.warned = true;
+    return refreshSheet(wtHtml(prev && Math.abs(kg - prev.kg) > 5 ? `That is quite different from your last weight (${kgText(prev.kg)}). Please check it. If it is right, tap Save anyway.` : 'That number looks unusual. Please check it. If it is right, tap Save anyway.'));
+  }
+  data.readings.push({ id: uid(), type: 'weight', at: at.toISOString(), kg: Math.round(kg * 10) / 10, note: w.note.trim() });
+  save(); wtDraft = null; closeSheet(); render();
+}
+function wtTargetSheet(msg) {
+  const t = data.settings.weightTarget;
+  const html = `<h2>Your doctor's target</h2>
+    <div class="field"><label for="wt-t">Weight in kg</label><input id="wt-t" class="in bp-in" inputmode="decimal" maxlength="5" value="${t || ''}"></div>
+    <div class="error" role="alert">${msg || ''}</div>
+    <button class="btn btn-main" data-wttargetsave>Save target</button>
+    ${t ? '<button class="btn btn-line" data-wttargetclear>Remove target</button>' : ''}
+    <button class="btn btn-line" data-close>Cancel</button>`;
+  if (document.querySelector('.sheet')) refreshSheet(html); else openSheet(html);
+}
+function printWeight(y, mo) {
+  const rs = wtOf().filter((r) => { const d = new Date(r.at); return d.getFullYear() === y && d.getMonth() === mo; });
+  if (!rs.length) return '<h1 style="margin-top:18pt">Weight</h1><p>No weights this month.</p>';
+  const diff = Math.round((rs[rs.length - 1].kg - rs[0].kg) * 10) / 10;
+  return `<h1 style="margin-top:18pt">Weight</h1>
+    <p>First: ${kgText(rs[0].kg)}, last: ${kgText(rs[rs.length - 1].kg)} (change ${diff > 0 ? '+' : ''}${diff.toFixed(1)} kg)${data.settings.weightTarget ? `<br>Target: ${kgText(data.settings.weightTarget)}` : ''}</p>
+    <table><thead><tr><th>Date</th><th>Time</th><th>Weight</th><th>Note</th></tr></thead><tbody>
+    ${rs.map((r) => { const d = new Date(r.at); return `<tr><td>${niceDate(d, { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${niceClock(d)}</td><td>${kgText(r.kg)}</td><td>${esc(r.note)}</td></tr>`; }).join('')}
+    </tbody></table>`;
 }
 
 /* ---------- Readings in the printout ---------- */
@@ -883,7 +1038,7 @@ function printMonth() {
   document.getElementById('print').innerHTML = `<h1>Medicine record: ${month}</h1>
     <table><thead><tr><th>Date</th><th>Due</th><th>Medicine</th><th>Amount</th><th>Record</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No doses recorded this month.</td></tr>'}</tbody></table>
     <h1 style="margin-top:18pt">Urination and bowel motions: ${month}</h1>
-    <table><thead><tr><th>Date</th><th>Urination</th><th>Times (urine colour)</th><th>Bowel motions</th><th>Times (description)</th></tr></thead><tbody>${elim || '<tr><td colspan="5">Nothing recorded this month.</td></tr>'}</tbody></table>${printReadings(y, mo)}`;
+    <table><thead><tr><th>Date</th><th>Urination</th><th>Times (urine colour)</th><th>Bowel motions</th><th>Times (description)</th></tr></thead><tbody>${elim || '<tr><td colspan="5">Nothing recorded this month.</td></tr>'}</tbody></table>${printReadings(y, mo)}${printWeight(y, mo)}`;
   window.print();
 }
 
@@ -1065,7 +1220,23 @@ document.addEventListener('click', (e) => {
   else if ('bptarget' in ds) { targetSheet(); }
   else if ('targetsave' in ds) { saveTarget(); }
   else if ('targetclear' in ds) { data.settings.bpTarget = null; save(); closeSheet(); render(); }
-  else if ('bprem' in ds) { remSheet(); }
+  else if (ds.rview !== undefined) { chartPick = null; location.hash = ds.rview ? '#readings/' + ds.rview : '#readings'; }
+  else if (ds.rem) { remSheet(ds.rem); }
+  else if ('wtadd' in ds) { wtSheet(); }
+  else if ('wtsave' in ds) { saveWt(); }
+  else if (ds.wtdays) { wtDays = Number(ds.wtdays); render(); }
+  else if (ds.wtdel) {
+    const r = data.readings.find((x) => x.id === ds.wtdel);
+    if (r) openSheet(`<h2>Remove this weight?</h2><p style="margin:0">${kgText(r.kg)} from ${whenText(r.at)} will be taken out of your record.</p>
+      <button class="btn btn-main" data-bpdelyes="${r.id}">Yes, remove it</button><button class="btn btn-line" data-close>Keep it</button>`);
+  }
+  else if ('wttarget' in ds) { wtTargetSheet(); }
+  else if ('wttargetsave' in ds) {
+    const v = parseFloat(document.getElementById('wt-t').value.replace(',', '.'));
+    if (!v || v < 25 || v > 250) wtTargetSheet('Please check the number.');
+    else { data.settings.weightTarget = Math.round(v * 10) / 10; save(); closeSheet(); render(); }
+  }
+  else if ('wttargetclear' in ds) { data.settings.weightTarget = null; save(); closeSheet(); render(); }
   else if (ds.remfreq) {
     const f = remDraft;
     if (ds.remfreq === 'w') { f.type = 'weekly'; f.times = [f.times[0]]; }
@@ -1074,9 +1245,9 @@ document.addEventListener('click', (e) => {
   }
   else if (ds.remday) { remDraft.weekday = Number(ds.remday); refreshSheet(remHtml()); }
   else if ('remsave' in ds) { saveRem(); }
-  else if ('bpremcal' in ds) { downloadFile('blood-pressure-reminder.ics', buildIcs(remAsMed(data.settings.bpReminder), BP_ICS), 'text/calendar'); }
-  else if ('bpremoff' in ds) { remOffSheet(); }
-  else if ('remoffyes' in ds) { data.settings.bpReminder = null; save(); closeSheet(); render(); }
+  else if (ds.remcal) { downloadFile(REMS[ds.remcal].file, remIcs(ds.remcal), 'text/calendar'); }
+  else if (ds.remoff) { remOffSheet(ds.remoff); }
+  else if (ds.remoffyes) { data.settings[REMS[ds.remoffyes].key] = null; save(); closeSheet(); render(); }
   else if (ds.early) { earlySheet(ds.early); }
   else if (ds.earlykind) {
     const k = ds.earlykind === 'med' ? 'med' : Number(ds.earlykind);
@@ -1139,6 +1310,9 @@ document.addEventListener('input', (e) => {
   const ds = e.target.dataset;
   if (ds.bp) { bpDraft[ds.bp] = ds.bp === 'note' ? e.target.value : e.target.value.replace(/\D/g, ''); if (ds.bp !== 'note') e.target.value = bpDraft[ds.bp]; bpDraft.warned = false; }
   else if ('bptime' in ds) bpDraft.time = e.target.value;
+  else if (ds.wt) { wtDraft[ds.wt] = ds.wt === 'note' ? e.target.value : e.target.value.replace(/[^0-9.,]/g, ''); if (ds.wt !== 'note') e.target.value = wtDraft[ds.wt]; wtDraft.warned = false; }
+  else if ('wttime' in ds) wtDraft.time = e.target.value;
+  else if ('wtday' in ds) wtDraft.day = e.target.value;
   else if ('bpday' in ds) bpDraft.day = e.target.value;
   else if (ds.remtime !== undefined) remDraft.times[Number(ds.remtime)] = e.target.value;
   else if ('earlytime' in ds) early.time = e.target.value;
@@ -1159,6 +1333,8 @@ document.addEventListener('change', (e) => {
   // iPhone time pickers may only report a 'change', so catch it here too.
   if ('earlytime' in e.target.dataset) { early.time = e.target.value; return; }
   if ('bptime' in e.target.dataset) { bpDraft.time = e.target.value; return; }
+  if ('wttime' in e.target.dataset) { wtDraft.time = e.target.value; return; }
+  if ('wtday' in e.target.dataset) { wtDraft.day = e.target.value; return; }
   if ('bpday' in e.target.dataset) { bpDraft.day = e.target.value; return; }
   if (e.target.dataset.remtime !== undefined) { remDraft.times[Number(e.target.dataset.remtime)] = e.target.value; return; }
   if ('earlydate' in e.target.dataset) { if (e.target.value && e.target.value !== early.day) { earlySetDay(e.target.value); refreshSheet(earlyHtml()); } return; }
