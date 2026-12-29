@@ -82,6 +82,9 @@ main { flex: 1; padding: 20px 20px 32px; display: flex; flex-direction: column; 
 .shades button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid rgba(59,42,32,.35); }
 .shades button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--soil); }
 .dot { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(59,42,32,.35); vertical-align: -3px; margin-left: 6px; }
+.bp-in { font-family: 'IBM Plex Serif', Georgia, serif; font-size: 30px; font-weight: 600; height: 66px; }
+.target-flag { align-self: flex-start; font-size: 18px; font-weight: 600; color: var(--soil); background: #EAD9BC; border-radius: 10px; padding: 4px 10px; }
+.target-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--soil); vertical-align: 2px; }
 .open-msg { font-size: 20px; font-weight: 600; color: var(--muted); margin-bottom: -4px; }
 .tick { width: 36px; height: 36px; border-radius: 50%; background: var(--sage); color: #fff; display: flex; align-items: center; justify-content: center; flex: none; }
 .summary { display: flex; align-items: center; gap: 16px; background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 14px 16px; font-size: 22px; }
@@ -91,14 +94,14 @@ main { flex: 1; padding: 20px 20px 32px; display: flex; flex-direction: column; 
 .coming { border: 2px dashed #B9A07C; border-radius: 18px; padding: 14px 16px; display: flex; gap: 14px; align-items: center; }
 
 /* ---------- Bottom navigation ---------- */
-nav.tabs { position: sticky; bottom: 0; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border-top: 2px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-nav.tabs a { padding: 12px 4px 16px; text-align: center; font-size: 19px; color: var(--muted); text-decoration: none; border-top: 5px solid transparent; }
+nav.tabs { position: sticky; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border-top: 2px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+nav.tabs a { padding: 12px 2px 16px; text-align: center; font-size: 17px; color: var(--muted); text-decoration: none; border-top: 5px solid transparent; }
 nav.tabs a[aria-current="page"] { color: var(--brick-dark); font-weight: 600; border-top-color: var(--brick); }
 
 /* ---------- Forms ---------- */
 label, .lab { font-size: 20px; font-weight: 600; display: block; }
 .field { display: flex; flex-direction: column; gap: 8px; }
-.in { height: 60px; padding: 0 16px; border: 2px solid var(--line-strong); border-radius: 14px; background: var(--card); width: 100%; font-size: 22px; }
+.in { min-width: 0; height: 60px; padding: 0 16px; border: 2px solid var(--line-strong); border-radius: 14px; background: var(--card); width: 100%; font-size: 22px; }
 .in:focus, .btn:focus-visible, nav.tabs a:focus-visible, .opt:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
 .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .opt { min-height: 64px; border-radius: 14px; padding: 8px; background: var(--card); border: 2px solid var(--line-strong); font-weight: 600; font-size: 20px; }
@@ -161,6 +164,7 @@ label, .lab { font-size: 20px; font-weight: 600; display: block; }
   <nav class="tabs" aria-label="Sections">
     <a href="#today" data-tab="today">Today</a>
     <a href="#meds" data-tab="meds">Medicines</a>
+    <a href="#readings" data-tab="readings">Readings</a>
     <a href="#quilt" data-tab="quilt">My quilt</a>
   </nav>
 </div>
@@ -213,9 +217,9 @@ const looOn = (k) => data.loo.filter((e) => keyOf(new Date(e.at)) === k).sort((a
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (d && Array.isArray(d.meds) && d.logs) { d.loo = d.loo || []; return d; }
+    if (d && Array.isArray(d.meds) && d.logs) { d.loo = d.loo || []; d.readings = d.readings || []; d.settings = d.settings || {}; return d; }
   } catch (e) {}
-  return { meds: [], logs: {}, loo: [] };
+  return { meds: [], logs: {}, loo: [], readings: [], settings: {} };
 }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
 
@@ -305,6 +309,7 @@ function render() {
   else if (route === 'add') renderForm(null);
   else if (route === 'edit') renderForm(arg);
   else if (route === 'quilt') renderQuilt();
+  else if (route === 'readings') renderReadings();
   else renderToday();
 }
 
@@ -599,6 +604,10 @@ function renderQuilt() {
       : isPast ? `<button class="btn btn-line btn-small" data-later="${esc(d.slot)}" aria-label="Mark ${esc(d.med.name)} as taken">Mark as taken</button>` : `<span class="small">to come</span>`;
     items.push([d.time, `<div class="day-item"><div><strong>${niceTime(d.time)}</strong> · ${esc(d.med.name)}${!d.log && isPast && quiltSel < todayKey() ? '<div class="small">not recorded</div>' : ''}</div>${right}</div>`]);
   }
+  for (const r of bpOf().filter((x) => keyOf(new Date(x.at)) === quiltSel)) {
+    const d = new Date(r.at), hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    items.push([hm, `<div class="day-item"><div><strong>${niceTime(hm)}</strong> · Blood pressure ${bpText(r)}${r.pulse ? `<div class="small">pulse ${r.pulse}</div>` : ''}</div></div>`]);
+  }
   for (const e of looOn(quiltSel)) {
     const at = new Date(e.at), hm = pad(at.getHours()) + ':' + pad(at.getMinutes());
     const extra = e.kind === 1 && e.shade != null ? `<span class="dot" style="background:${SHADES[e.shade][0]}" aria-label="${SHADES[e.shade][1]}"></span>` : '';
@@ -628,6 +637,225 @@ function renderQuilt() {
     <button class="btn btn-line" data-print>Print this month for the doctor</button>`;
 }
 
+/* =====================================================================
+   Readings: blood pressure (more biometrics can follow the same pattern)
+   data.readings: [{ id, type: 'bp', at: ISO time, sys, dia, pulse (or null), note }]
+   data.settings.bpTarget: { sys, dia } from the doctor, or null
+   data.settings.bpReminder: { id, start, freq } for the calendar reminder, or null
+   ===================================================================== */
+let chartWeeks = 2;      // how far back the chart looks
+let chartPick = null;    // id of the reading tapped on the chart
+let bpDraft = null;      // reading being entered
+let remDraft = null;     // reminder being set up
+
+const bpOf = () => data.readings.filter((r) => r.type === 'bp').sort((a, b) => a.at.localeCompare(b.at));
+const bpText = (r) => r.sys + ' / ' + r.dia;
+function aboveTarget(r) {
+  const t = data.settings.bpTarget;
+  return !!t && (r.sys >= t.sys || r.dia >= t.dia);
+}
+function whenText(iso) {
+  const d = new Date(iso), k = keyOf(d);
+  const day = k === todayKey() ? 'Today' : k === keyOf(addDays(new Date(), -1)) ? 'Yesterday' : niceDate(d, { weekday: 'short', day: 'numeric', month: 'short' });
+  return day + ', ' + niceClock(d);
+}
+
+function renderReadings() {
+  const all = bpOf();
+  const last = all[all.length - 1];
+  const t = data.settings.bpTarget;
+  const rem = data.settings.bpReminder;
+  let html = `<div><div class="sub">Your readings</div><h1>Blood pressure</h1></div>`;
+
+  if (last) {
+    html += `<div class="card" style="gap:6px">
+      <div class="small">Latest · ${whenText(last.at)}</div>
+      <div class="serif" style="font-size:46px;line-height:1.1;color:var(--brick-dark)">${bpText(last)}</div>
+      <div class="sub">${last.pulse ? 'Pulse ' + last.pulse : ''}${last.pulse && last.note ? ' · ' : ''}${esc(last.note)}</div>
+      ${aboveTarget(last) ? `<div class="target-flag">Above your target of ${t.sys} / ${t.dia}</div>` : ''}
+    </div>`;
+  } else {
+    html += `<div class="card"><p style="margin:0">No readings yet. After using your monitor, tap the button below and copy the three numbers it shows.</p></div>`;
+  }
+  html += `<button class="btn btn-main" data-bpadd>+ Add blood pressure</button>`;
+
+  if (all.length) html += chartCard(all);
+
+  // Recent readings, newest first
+  const recent = all.slice(-10).reverse();
+  if (recent.length) {
+    html += `<div class="card"><h2>Recent</h2><div class="day-list">${recent.map((r) => `<div class="day-item">
+      <div><strong>${bpText(r)}</strong>${r.pulse ? ' · pulse ' + r.pulse : ''}${aboveTarget(r) ? ' <span class="target-dot" aria-label="above target"></span>' : ''}
+        <div class="small">${whenText(r.at)}${r.note ? ' · ' + esc(r.note) : ''}</div></div>
+      <button class="btn btn-line btn-small" data-bpdel="${r.id}" aria-label="Remove reading ${bpText(r)}">Remove</button></div>`).join('')}</div></div>`;
+  }
+
+  html += `<div class="panel"><h2>Your doctor's target</h2>
+    <p style="margin:0">${t ? `Below <strong>${t.sys} / ${t.dia}</strong>. Readings at or above it get a small marker.` : 'Not set. If your doctor has given you a target, add it here.'}</p>
+    <button class="btn btn-line btn-small" data-bptarget>${t ? 'Change target' : 'Set target'}</button></div>`;
+  html += `<div class="panel"><h2>Reminder to check</h2>
+    <p style="margin:0">${rem ? describe(rem.freq) : 'Off. Your Calendar can remind you when to take a reading.'}</p>
+    <button class="btn btn-line btn-small" data-bprem>${rem ? 'Change reminder' : 'Set a reminder'}</button>
+    ${rem ? `<button class="btn btn-line btn-small" data-bpremcal>Add to Calendar again</button><button class="btn btn-line btn-small" data-bpremoff>Turn reminder off</button>` : ''}</div>`;
+  view.innerHTML = html;
+}
+
+/* ---------- The chart: two stitched threads, top numbers and bottom numbers ---------- */
+function chartCard(all) {
+  const end = new Date(), start = addDays(end, -7 * chartWeeks);
+  const pts = all.filter((r) => new Date(r.at) >= start);
+  const W = 320, H = 200, L = 34, R = 10, T = 12, B = 26;
+  const t = data.settings.bpTarget;
+  const vals = pts.flatMap((r) => [r.sys, r.dia]).concat(t ? [t.sys, t.dia] : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  lo = Math.floor((lo - 8) / 20) * 20; hi = Math.ceil((hi + 8) / 20) * 20;
+  const x = (iso) => L + (W - L - R) * (new Date(iso) - start) / (end - start);
+  const y = (v) => T + (H - T - B) * (hi - v) / (hi - lo);
+  let svg = '';
+  for (let v = lo; v <= hi; v += 20) {
+    svg += `<line x1="${L}" y1="${y(v)}" x2="${W - R}" y2="${y(v)}" stroke="#E2D3B8" stroke-width="1"/>
+      <text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#5C4535">${v}</text>`;
+  }
+  if (t) {
+    for (const v of [t.sys, t.dia]) svg += `<line x1="${L}" y1="${y(v)}" x2="${W - R}" y2="${y(v)}" stroke="#3B2A20" stroke-width="1.5" stroke-dasharray="2 4"/>`;
+  }
+  const thread = (key, colour) => pts.length > 1
+    ? `<polyline points="${pts.map((r) => x(r.at).toFixed(1) + ',' + y(r[key]).toFixed(1)).join(' ')}" fill="none" stroke="${colour}" stroke-width="3" stroke-dasharray="8 4" stroke-linejoin="round"/>` : '';
+  svg += thread('sys', '#A8442A') + thread('dia', '#3F6B6A');
+  for (const r of pts) {
+    const px = x(r.at).toFixed(1), on = r.id === chartPick;
+    svg += `<g data-rpt="${r.id}" style="cursor:pointer">
+      <rect x="${px - 12}" y="${y(r.sys) - 12}" width="24" height="${y(r.dia) - y(r.sys) + 24}" fill="transparent"/>
+      <circle cx="${px}" cy="${y(r.sys)}" r="${on ? 7 : 4.5}" fill="#A8442A" stroke="#FFFBF4" stroke-width="2"/>
+      <circle cx="${px}" cy="${y(r.dia)}" r="${on ? 7 : 4.5}" fill="#3F6B6A" stroke="#FFFBF4" stroke-width="2"/></g>`;
+  }
+  const fmt = (d) => d.toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' });
+  svg += `<text x="${L}" y="${H - 6}" font-size="11" fill="#5C4535">${fmt(start)}</text><text x="${W - R}" y="${H - 6}" text-anchor="end" font-size="11" fill="#5C4535">Today</text>`;
+  const pick = pts.find((r) => r.id === chartPick);
+  return `<div class="card">
+    <h2>Over time</h2>
+    <div class="opts" role="group" aria-label="How far back">${[2, 4].map((w) => `<button class="opt" style="min-height:48px;font-size:18px" aria-pressed="${chartWeeks === w}" data-weeks="${w}">Last ${w} weeks</button>`).join('')}</div>
+    ${pts.length ? `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Blood pressure over the last ${chartWeeks} weeks: ${pts.length} readings">${svg}</svg>` : `<div class="small">No readings in the last ${chartWeeks} weeks.</div>`}
+    <div class="legend" style="grid-template-columns:1fr 1fr"><div><span style="background:#A8442A;border-radius:50%;width:16px;height:16px"></span>Top number</div><div><span style="background:#3F6B6A;border-radius:50%;width:16px;height:16px"></span>Bottom number</div>${t ? '<div><span style="height:0;border-top:3px dotted #3B2A20;border-radius:0"></span>Your target</div>' : ''}</div>
+    <div class="small" aria-live="polite">${pick ? `<strong style="color:var(--soil)">${bpText(pick)}</strong>${pick.pulse ? ', pulse ' + pick.pulse : ''} · ${whenText(pick.at)}${pick.note ? ' · ' + esc(pick.note) : ''}` : 'Tap a reading on the chart to see it.'}</div>
+  </div>`;
+}
+
+/* ---------- Adding a reading ---------- */
+function bpSheet() {
+  bpDraft = { sys: '', dia: '', pulse: '', note: '', day: todayKey(), time: nowHM(), warned: false };
+  openSheet(bpHtml());
+}
+function bpHtml(msg) {
+  const b = bpDraft;
+  const num = (key, label, short) => `<div class="field"><label for="bp-${key}">${label} <span class="small" style="font-weight:400">${short}</span></label>
+    <input id="bp-${key}" class="in bp-in" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" value="${esc(b[key])}" data-bp="${key}" autocomplete="off"></div>`;
+  return `<h2>Add blood pressure</h2>
+    <div class="small">Copy the numbers from your monitor, top to bottom.</div>
+    ${num('sys', 'Top number', 'SYS')}${num('dia', 'Bottom number', 'DIA')}${num('pulse', 'Pulse', '(if shown)')}
+    <div class="field"><div class="lab">When?</div>
+      <div style="display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px">
+        <input class="in" style="padding:0 10px" type="date" max="${todayKey()}" value="${b.day}" data-bpday aria-label="Date">
+        <input class="in" style="padding:0 10px" type="time" value="${b.time}" data-bptime aria-label="Time"></div></div>
+    <div class="field"><label for="bp-note">A note, if you like</label>
+      <input id="bp-note" class="in" value="${esc(b.note)}" data-bp="note" autocomplete="off" placeholder="for example, left arm"></div>
+    <div class="error" role="alert">${msg || ''}</div>
+    <button class="btn btn-main" data-bpsave>${b.warned ? 'Save anyway' : 'Save'}</button>
+    <button class="btn btn-line" data-close>Cancel</button>`;
+}
+function saveBp() {
+  const b = bpDraft;
+  const sys = parseInt(b.sys, 10), dia = parseInt(b.dia, 10), pulse = b.pulse ? parseInt(b.pulse, 10) : null;
+  if (!sys || !dia) return refreshSheet(bpHtml('Please fill in the top and bottom numbers.'));
+  if (!b.day || !b.time) return refreshSheet(bpHtml('Please choose when it was taken.'));
+  const [yy, mm, dd] = b.day.split('-').map(Number), [h, mi] = b.time.split(':').map(Number);
+  const at = new Date(yy, mm - 1, dd, h, mi);
+  if (at > new Date()) return refreshSheet(bpHtml('That time is still to come. Please choose an earlier time.'));
+  // Soft check for typing slips: warn once, never block.
+  const odd = sys < 70 || sys > 250 || dia < 40 || dia > 150 || dia >= sys || (pulse !== null && (pulse < 35 || pulse > 180));
+  if (odd && !b.warned) {
+    b.warned = true;
+    return refreshSheet(bpHtml('These numbers look unusual. Please check them against your monitor. If they are right, tap Save anyway.'));
+  }
+  data.readings.push({ id: uid(), type: 'bp', at: at.toISOString(), sys, dia, pulse, note: b.note.trim() });
+  save(); bpDraft = null; closeSheet(); render();
+}
+
+/* ---------- Doctor's target ---------- */
+function targetSheet(msg, vals) {
+  const t = vals || data.settings.bpTarget || { sys: '', dia: '' };
+  const html = `<h2>Your doctor's target</h2>
+    <div class="small">Your doctor may say something like "below 140 over 90".</div>
+    <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:end">
+      <div class="field"><label for="t-sys">Top</label><input id="t-sys" class="in bp-in" inputmode="numeric" pattern="[0-9]*" maxlength="3" value="${t.sys}"></div>
+      <div class="serif" style="font-size:30px;padding-bottom:10px">/</div>
+      <div class="field"><label for="t-dia">Bottom</label><input id="t-dia" class="in bp-in" inputmode="numeric" pattern="[0-9]*" maxlength="3" value="${t.dia}"></div></div>
+    <div class="error" role="alert">${msg || ''}</div>
+    <button class="btn btn-main" data-targetsave>Save target</button>
+    ${data.settings.bpTarget ? '<button class="btn btn-line" data-targetclear>Remove target</button>' : ''}
+    <button class="btn btn-line" data-close>Cancel</button>`;
+  if (document.querySelector('.sheet')) refreshSheet(html); else openSheet(html);
+}
+function saveTarget() {
+  const sys = parseInt(document.getElementById('t-sys').value, 10), dia = parseInt(document.getElementById('t-dia').value, 10);
+  if (!sys || !dia || sys <= dia || sys > 250 || dia < 40) return targetSheet('Please check the two numbers. The top one should be the larger.', { sys: sys || '', dia: dia || '' });
+  data.settings.bpTarget = { sys, dia }; save(); closeSheet(); render();
+}
+
+/* ---------- Reminder to check (a calendar event, like the medicines) ---------- */
+const remAsMed = (rem) => ({ id: rem.id, name: 'blood pressure', freq: rem.freq, start: rem.start, end: null });
+const BP_ICS = { summary: 'Check blood pressure', desc: 'Open the Medicines app and add the reading', hash: '#readings', alarm: 'Time to check your blood pressure' };
+function remSheet() {
+  const cur = data.settings.bpReminder;
+  remDraft = cur ? JSON.parse(JSON.stringify(cur.freq)) : { type: 'daily', times: ['08:00'], weekday: new Date().getDay(), monthDay: 1, every: 2 };
+  openSheet(remHtml());
+}
+function remHtml() {
+  const f = remDraft;
+  const choice = f.type === 'weekly' ? 'w' : 'd' + f.times.length;
+  const opts = [['d1', 'Every morning'], ['d2', 'Morning and evening'], ['w', 'Once a week']];
+  let html = `<h2>Reminder to check</h2>
+    <div class="opts" style="grid-template-columns:1fr" role="group" aria-label="How often">${opts.map(([v, l]) => `<button class="opt" aria-pressed="${choice === v}" data-remfreq="${v}">${l}</button>`).join('')}</div>`;
+  if (f.type === 'weekly') html += `<div class="lab">On which day?</div><div class="days7">${WEEKDAYS.map((w, i) => `<button class="opt" aria-pressed="${f.weekday === i}" data-remday="${i}" aria-label="${w}">${w.slice(0, 2)}</button>`).join('')}</div>`;
+  html += `<div class="lab">At what time${f.times.length > 1 ? 's' : ''}?</div>` + f.times.map((tm, i) => `<input class="in" type="time" value="${tm}" data-remtime="${i}" aria-label="Time ${i + 1}">`).join('');
+  return html + `<button class="btn btn-main" data-remsave>Save reminder</button><button class="btn btn-line" data-close>Cancel</button>`;
+}
+const removeOldBpSteps = `<div class="panel"><strong>First, remove the old reminder</strong>
+  <ol><li>Open the <strong>Calendar</strong> app and find <strong>Check blood pressure</strong>.</li>
+  <li>Tap it, then <strong>Delete Event</strong>.</li><li>Choose <strong>Delete All Future Events</strong>.</li></ol></div>`;
+function saveRem() {
+  const f = remDraft;
+  f.times = [...new Set(f.times.filter(Boolean))].sort();
+  if (!f.times.length) f.times = ['08:00'];
+  const had = !!data.settings.bpReminder;
+  data.settings.bpReminder = { id: uid(), start: todayKey(), freq: f };
+  save(); render();
+  openSheet(`<h2>Add the reminder to your Calendar</h2>${had ? removeOldBpSteps : ''}
+    <ol><li>Tap the big button below.</li><li>When the phone asks, tap <strong>Add All</strong> (or <strong>Add to Calendar</strong>).</li></ol>
+    <button class="btn btn-main" data-bpremcal>Add to my Calendar</button><button class="btn btn-line" data-close>Not now</button>`);
+}
+function remOffSheet() {
+  openSheet(`<h2>Turn the reminder off?</h2>
+    <div class="panel"><strong>Then remove it from your Calendar</strong>
+      <ol><li>Open the <strong>Calendar</strong> app and find <strong>Check blood pressure</strong>.</li>
+      <li>Tap it, then <strong>Delete Event</strong>.</li><li>Choose <strong>Delete All Future Events</strong>.</li></ol></div>
+    <button class="btn btn-main" data-remoffyes>Yes, turn it off</button><button class="btn btn-line" data-close>Keep it</button>`);
+}
+
+/* ---------- Readings in the printout ---------- */
+function printReadings(y, mo) {
+  const rs = bpOf().filter((r) => { const d = new Date(r.at); return d.getFullYear() === y && d.getMonth() === mo; });
+  if (!rs.length) return '<h1 style="margin-top:18pt">Blood pressure</h1><p>No readings this month.</p>';
+  const avg = (list) => list.length ? Math.round(list.reduce((s, r) => s + r.sys, 0) / list.length) + ' / ' + Math.round(list.reduce((s, r) => s + r.dia, 0) / list.length) + ' (' + list.length + ' readings)' : 'none';
+  const am = rs.filter((r) => new Date(r.at).getHours() < 12), pm = rs.filter((r) => new Date(r.at).getHours() >= 12);
+  const t = data.settings.bpTarget;
+  return `<h1 style="margin-top:18pt">Blood pressure</h1>
+    <p>Average, morning (before midday): ${avg(am)}<br>Average, afternoon and evening: ${avg(pm)}<br>Average, all: ${avg(rs)}${t ? `<br>Target: below ${t.sys} / ${t.dia}` : ''}</p>
+    <table><thead><tr><th>Date</th><th>Time</th><th>Systolic / diastolic (mmHg)</th><th>Pulse</th><th>Note</th></tr></thead><tbody>
+    ${rs.map((r) => { const d = new Date(r.at); return `<tr><td>${niceDate(d, { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${niceClock(d)}</td><td>${bpText(r)}${aboveTarget(r) ? ' *' : ''}</td><td>${r.pulse || ''}</td><td>${esc(r.note)}</td></tr>`; }).join('')}
+    </tbody></table>${t ? '<p>* at or above target</p>' : ''}`;
+}
+
 function printMonth() {
   const y = quiltMonth.getFullYear(), mo = quiltMonth.getMonth();
   const daysIn = new Date(y, mo + 1, 0).getDate();
@@ -655,7 +883,7 @@ function printMonth() {
   document.getElementById('print').innerHTML = `<h1>Medicine record: ${month}</h1>
     <table><thead><tr><th>Date</th><th>Due</th><th>Medicine</th><th>Amount</th><th>Record</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No doses recorded this month.</td></tr>'}</tbody></table>
     <h1 style="margin-top:18pt">Urination and bowel motions: ${month}</h1>
-    <table><thead><tr><th>Date</th><th>Urination</th><th>Times (urine colour)</th><th>Bowel motions</th><th>Times (description)</th></tr></thead><tbody>${elim || '<tr><td colspan="5">Nothing recorded this month.</td></tr>'}</tbody></table>`;
+    <table><thead><tr><th>Date</th><th>Urination</th><th>Times (urine colour)</th><th>Bowel motions</th><th>Times (description)</th></tr></thead><tbody>${elim || '<tr><td colspan="5">Nothing recorded this month.</td></tr>'}</tbody></table>${printReadings(y, mo)}`;
   window.print();
 }
 
@@ -671,7 +899,8 @@ function icsFold(line) {
   out.push(line);
   return out.join('\r\n');
 }
-function buildIcs(med) {
+function buildIcs(med, opts) {
+  opts = opts || {};
   const f = med.freq;
   const first = nextDate(med, todayKey()) || todayKey();
   const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
@@ -680,7 +909,7 @@ function buildIcs(med) {
     : f.type === 'weekly' ? 'FREQ=WEEKLY;BYDAY=' + byday[f.weekday]
     : f.type === 'monthly' ? 'FREQ=MONTHLY;BYMONTHDAY=' + f.monthDay
     : 'FREQ=DAILY;INTERVAL=' + f.every;
-  const link = location.origin + location.pathname + '#today';
+  const link = location.origin + location.pathname + (opts.hash || '#today');
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Health register//Medicines//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
   for (const t of timesOf(med)) {
     lines.push('BEGIN:VEVENT',
@@ -689,10 +918,10 @@ function buildIcs(med) {
       'DTSTART:' + first.replace(/-/g, '') + 'T' + t.replace(':', '') + '00',
       'DURATION:PT15M',
       'RRULE:' + rrule,
-      'SUMMARY:' + icsText('Take ' + med.name + (med.dose ? ' (' + med.dose + ')' : '')),
-      'DESCRIPTION:' + icsText((med.notes ? med.notes + '\n' : '') + 'Open the Medicines app to record it: ' + link),
+      'SUMMARY:' + icsText(opts.summary || 'Take ' + med.name + (med.dose ? ' (' + med.dose + ')' : '')),
+      'DESCRIPTION:' + icsText(opts.desc ? opts.desc + ': ' + link : (med.notes ? med.notes + '\n' : '') + 'Open the Medicines app to record it: ' + link),
       'URL:' + link,
-      'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', 'DESCRIPTION:' + icsText('Time for ' + med.name), 'END:VALARM');
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', 'DESCRIPTION:' + icsText(opts.alarm || 'Time for ' + med.name), 'END:VALARM');
     if (f.type === 'monthly') {
       lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-P1D', 'DESCRIPTION:' + icsText(med.name + ' is due tomorrow'), 'END:VALARM');
     }
@@ -814,6 +1043,8 @@ function closeSheet() {
    Taps and typing (one listener for everything)
    ===================================================================== */
 document.addEventListener('click', (e) => {
+  const pt = e.target.closest('[data-rpt]');
+  if (pt) { chartPick = pt.dataset.rpt; render(); return; }
   const t = e.target.closest('button, [data-closebg]');
   if (!t) return;
   const ds = t.dataset;
@@ -822,6 +1053,30 @@ document.addEventListener('click', (e) => {
   if (ds.take) { data.logs[ds.take] = { at: new Date().toISOString() }; save(); render(); }
   else if (ds.undo) { delete data.logs[ds.undo]; save(); render(); }
   else if (ds.later) { earlySheet(ds.later.split('|')[1], { kind: 'med', slot: ds.later }); }
+  else if ('bpadd' in ds) { bpSheet(); }
+  else if ('bpsave' in ds) { saveBp(); }
+  else if (ds.bpdel) {
+    const r = data.readings.find((x) => x.id === ds.bpdel);
+    if (r) openSheet(`<h2>Remove this reading?</h2><p style="margin:0">${bpText(r)} from ${whenText(r.at)} will be taken out of your record.</p>
+      <button class="btn btn-main" data-bpdelyes="${r.id}">Yes, remove it</button><button class="btn btn-line" data-close>Keep it</button>`);
+  }
+  else if (ds.bpdelyes) { data.readings = data.readings.filter((x) => x.id !== ds.bpdelyes); save(); closeSheet(); render(); }
+  else if (ds.weeks) { chartWeeks = Number(ds.weeks); render(); }
+  else if ('bptarget' in ds) { targetSheet(); }
+  else if ('targetsave' in ds) { saveTarget(); }
+  else if ('targetclear' in ds) { data.settings.bpTarget = null; save(); closeSheet(); render(); }
+  else if ('bprem' in ds) { remSheet(); }
+  else if (ds.remfreq) {
+    const f = remDraft;
+    if (ds.remfreq === 'w') { f.type = 'weekly'; f.times = [f.times[0]]; }
+    else { f.type = 'daily'; f.times = ds.remfreq === 'd2' ? [f.times[0], f.times[1] || '18:00'] : [f.times[0]]; }
+    refreshSheet(remHtml());
+  }
+  else if (ds.remday) { remDraft.weekday = Number(ds.remday); refreshSheet(remHtml()); }
+  else if ('remsave' in ds) { saveRem(); }
+  else if ('bpremcal' in ds) { downloadFile('blood-pressure-reminder.ics', buildIcs(remAsMed(data.settings.bpReminder), BP_ICS), 'text/calendar'); }
+  else if ('bpremoff' in ds) { remOffSheet(); }
+  else if ('remoffyes' in ds) { data.settings.bpReminder = null; save(); closeSheet(); render(); }
   else if (ds.early) { earlySheet(ds.early); }
   else if (ds.earlykind) {
     const k = ds.earlykind === 'med' ? 'med' : Number(ds.earlykind);
@@ -882,7 +1137,11 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('input', (e) => {
   const ds = e.target.dataset;
-  if ('earlytime' in ds) early.time = e.target.value;
+  if (ds.bp) { bpDraft[ds.bp] = ds.bp === 'note' ? e.target.value : e.target.value.replace(/\D/g, ''); if (ds.bp !== 'note') e.target.value = bpDraft[ds.bp]; bpDraft.warned = false; }
+  else if ('bptime' in ds) bpDraft.time = e.target.value;
+  else if ('bpday' in ds) bpDraft.day = e.target.value;
+  else if (ds.remtime !== undefined) remDraft.times[Number(ds.remtime)] = e.target.value;
+  else if ('earlytime' in ds) early.time = e.target.value;
   // The date picker is handled on 'change' only: redrawing while an iPhone picker spins would close it.
   else if ('earlynote' in ds) early.note = e.target.value;
   else if (ds.loonote) { const x = data.loo.find((y) => y.id === ds.loonote); if (x) { x.note = e.target.value; save(); } }
@@ -899,6 +1158,9 @@ function ds_time(e) {
 document.addEventListener('change', (e) => {
   // iPhone time pickers may only report a 'change', so catch it here too.
   if ('earlytime' in e.target.dataset) { early.time = e.target.value; return; }
+  if ('bptime' in e.target.dataset) { bpDraft.time = e.target.value; return; }
+  if ('bpday' in e.target.dataset) { bpDraft.day = e.target.value; return; }
+  if (e.target.dataset.remtime !== undefined) { remDraft.times[Number(e.target.dataset.remtime)] = e.target.value; return; }
   if ('earlydate' in e.target.dataset) { if (e.target.value && e.target.value !== early.day) { earlySetDay(e.target.value); refreshSheet(earlyHtml()); } return; }
   if (ds_time(e)) return;
   if (!('restore' in e.target.dataset) || !e.target.files[0]) return;
@@ -918,7 +1180,7 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-confirmrestore]') && window.pendingRestore) {
-    data = window.pendingRestore; data.loo = data.loo || []; window.pendingRestore = null; save(); closeSheet(); render();
+    data = window.pendingRestore; data.loo = data.loo || []; data.readings = data.readings || []; data.settings = data.settings || {}; window.pendingRestore = null; save(); closeSheet(); render();
   }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.sheet')) closeSheet(); });
