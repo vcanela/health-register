@@ -37,7 +37,7 @@ body {
 h1, h2, .serif { font-family: 'IBM Plex Serif', Georgia, serif; font-weight: 600; }
 h1 { margin: 0; font-size: 34px; line-height: 1.15; color: var(--brick-dark); }
 h2 { margin: 0; font-size: 24px; line-height: 1.2; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: var(--brick-dark); }
 .app { max-width: 520px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
@@ -217,9 +217,9 @@ const looOn = (k) => data.loo.filter((e) => keyOf(new Date(e.at)) === k).sort((a
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (d && Array.isArray(d.meds) && d.logs) { d.loo = d.loo || []; d.readings = d.readings || []; d.settings = d.settings || {}; return d; }
+    if (d && Array.isArray(d.meds) && d.logs) { d.loo = d.loo || []; d.readings = d.readings || []; d.settings = d.settings || {}; d.days = d.days || {}; return d; }
   } catch (e) {}
-  return { meds: [], logs: {}, loo: [], readings: [], settings: {} };
+  return { meds: [], logs: {}, loo: [], readings: [], settings: {}, days: {} };
 }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
 
@@ -326,7 +326,7 @@ function renderToday() {
     html += `<div class="card"><h2>Welcome</h2>
       <p style="margin:0">Add your medicines and this page will show what to take each day. Tap <strong>Mark as taken</strong> each time you take one, and a patch is sewn into your quilt.</p>
       <a class="btn btn-main" href="#add">Add your first medicine</a></div>`;
-    html += installTip();
+    html += checkinCard(k) + installTip();
     view.innerHTML = html;
     return;
   }
@@ -369,7 +369,7 @@ function renderToday() {
         <div class="small">Next on ${niceDate(dateOf(next), { weekday: 'short', day: 'numeric', month: 'long' })} at ${niceTime(m.freq.times[0])}</div></div></div>`;
     }
   }
-  html += installTip();
+  html += checkinCard(k) + installTip();
   view.innerHTML = html;
 }
 
@@ -639,7 +639,11 @@ function renderQuilt() {
       <div><span class="rest"></span>Nothing due</div>
     </div>
     <div class="small">This month: ${totals.all} full days, ${totals.some} part days, ${totals.none} missed.</div>
-    <div class="card"><h2>${niceDate(selDate)}</h2>${looOn(quiltSel).length ? `<div class="thread">${threadSvg(quiltSel)}</div>` : ''}<div class="day-list">${list}</div>
+    <div class="card"><h2>${niceDate(selDate)}</h2>${looOn(quiltSel).length ? `<div class="thread">${threadSvg(quiltSel)}</div>` : ''}
+      ${isPast ? `<div class="panel" style="padding:12px 14px;gap:6px"><strong>How you were</strong>
+        <div>${ciSummary(dayOf(quiltSel)) || '<span class="small">Not filled in.</span>'}</div>${dayOf(quiltSel).note ? `<div class="small">${esc(dayOf(quiltSel).note)}</div>` : ''}
+        <button class="btn btn-line btn-small" data-cisheet="${quiltSel}">${data.days[quiltSel] ? 'Change' : 'Fill in'}</button></div>` : ''}
+      <div class="day-list">${list}</div>
       ${isPast ? `<button class="btn btn-line btn-small" data-early="${quiltSel}">+ Add something from earlier</button>` : ''}</div>
     <button class="btn btn-line" data-print>Print this month for the doctor</button>`;
 }
@@ -1184,6 +1188,66 @@ function printSleep(y, mo) {
     </tbody></table>`;
 }
 
+/* =====================================================================
+   Daily check-in: "How are you today?"
+   data.days: { 'YYYY-MM-DD': { energy, pain, painWhere, appetite, note } }
+   Every tap saves at once; tapping a chosen answer again clears it.
+   ===================================================================== */
+const CHECKS = [
+  ['energy', 'Energy', [['good', 'Good'], ['ok', 'OK'], ['low', 'Low']]],
+  ['pain', 'Pain', [['none', 'None'], ['some', 'Some'], ['alot', 'A lot']]],
+  ['appetite', 'Appetite', [['well', 'Ate well'], ['little', 'A little'], ['hardly', 'Hardly ate']]]
+];
+const dayOf = (k) => data.days[k] || {};
+const ciLabel = (field, v) => { const c = CHECKS.find((x) => x[0] === field); const o = c && c[2].find((x) => x[0] === v); return o ? o[1] : ''; };
+function ciSummary(d) {
+  const bits = [];
+  if (d.energy) bits.push('energy ' + ciLabel('energy', d.energy).toLowerCase());
+  if (d.pain) bits.push(d.pain === 'none' ? 'no pain' : (d.pain === 'alot' ? 'a lot of pain' : 'some pain') + (d.painWhere ? ' (' + esc(d.painWhere) + ')' : ''));
+  if (d.appetite) bits.push(ciLabel('appetite', d.appetite).toLowerCase());
+  return bits.join(', ');
+}
+// The questions themselves, used on Today and in the sheet for other days.
+function ciControls(k) {
+  const d = dayOf(k);
+  let html = '';
+  for (const [field, label, opts] of CHECKS) {
+    html += `<div class="lab" id="ci-${field}">${label}</div>
+      <div class="opts" style="grid-template-columns:repeat(3,1fr)" role="group" aria-labelledby="ci-${field}">${opts.map(([v, l]) =>
+        `<button class="opt" style="font-size:18px;min-height:56px" aria-pressed="${d[field] === v}" data-ci="${field}|${v}|${k}">${l}</button>`).join('')}</div>`;
+    if (field === 'pain' && (d.pain === 'some' || d.pain === 'alot')) {
+      html += `<input class="in" data-ciwhere="${k}" value="${esc(d.painWhere)}" placeholder="Where does it hurt?" aria-label="Where does it hurt?" autocomplete="off">`;
+    }
+  }
+  return html + `<label class="lab" for="ci-note-${k}">Anything else?</label>
+    <textarea id="ci-note-${k}" class="in" data-cinote="${k}" rows="3" style="height:auto;padding:12px 16px;line-height:1.4"
+      placeholder="Walks, mood, visitors, anything you noticed">${esc(d.note)}</textarea>`;
+}
+function checkinCard(k) {
+  return `<div class="card"><h2>How are you today?</h2>${ciControls(k)}
+    <div class="small">Saved as you go. It goes into your quilt and the doctor's printout.</div></div>`;
+}
+const ciSheetHtml = (k) => `<h2>How you were</h2><div class="sub" style="color:var(--soil)">${niceDate(dateOf(k))}</div>${ciControls(k)}
+  <button class="btn btn-main" data-cidone>Done</button>`;
+function ciSheet(k) { openSheet(ciSheetHtml(k)); }
+function ciSet(k, field, value) {
+  const d = data.days[k] || (data.days[k] = {});
+  if (value === undefined || value === '' || value === null) delete d[field]; else d[field] = value;
+  if (!Object.keys(d).length) delete data.days[k];
+  save();
+}
+function printCheckins(y, mo) {
+  const keys = Object.keys(data.days).filter((k) => { const d = dateOf(k); return d.getFullYear() === y && d.getMonth() === mo; }).sort();
+  if (!keys.length) return '<h1 style="margin-top:18pt">Daily check-in</h1><p>Nothing recorded this month.</p>';
+  const count = (f, vs) => { const n = keys.filter((k) => vs.includes(data.days[k][f])).length; return n + (n === 1 ? ' day' : ' days'); };
+  return `<h1 style="margin-top:18pt">Daily check-in</h1>
+    <p>${keys.length === 1 ? '1 day' : keys.length + ' days'} recorded. Low energy on ${count('energy', ['low'])}. Pain on ${count('pain', ['some', 'alot'])} (a lot on ${count('pain', ['alot'])}). Ate little or hardly on ${count('appetite', ['little', 'hardly'])}.</p>
+    <table><thead><tr><th>Date</th><th>Energy</th><th>Pain</th><th>Appetite</th><th>Notes</th></tr></thead><tbody>
+    ${keys.map((k) => { const d = data.days[k]; return `<tr><td>${niceDate(dateOf(k), { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${ciLabel('energy', d.energy)}</td>
+      <td>${ciLabel('pain', d.pain)}${d.painWhere ? ' (' + esc(d.painWhere) + ')' : ''}</td><td>${ciLabel('appetite', d.appetite)}</td><td>${esc(d.note)}</td></tr>`; }).join('')}
+    </tbody></table>`;
+}
+
 function printMonth() {
   const y = quiltMonth.getFullYear(), mo = quiltMonth.getMonth();
   const daysIn = new Date(y, mo + 1, 0).getDate();
@@ -1211,7 +1275,7 @@ function printMonth() {
   document.getElementById('print').innerHTML = `<h1>Medicine record: ${month}</h1>
     <table><thead><tr><th>Date</th><th>Due</th><th>Medicine</th><th>Amount</th><th>Record</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No doses recorded this month.</td></tr>'}</tbody></table>
     <h1 style="margin-top:18pt">Urination and bowel motions: ${month}</h1>
-    <table><thead><tr><th>Date</th><th>Urination</th><th>Times (urine colour)</th><th>Bowel motions</th><th>Times (description)</th></tr></thead><tbody>${elim || '<tr><td colspan="5">Nothing recorded this month.</td></tr>'}</tbody></table>${printReadings(y, mo)}${printWeight(y, mo)}${printSleep(y, mo)}`;
+    <table><thead><tr><th>Date</th><th>Urination</th><th>Times (urine colour)</th><th>Bowel motions</th><th>Times (description)</th></tr></thead><tbody>${elim || '<tr><td colspan="5">Nothing recorded this month.</td></tr>'}</tbody></table>${printReadings(y, mo)}${printWeight(y, mo)}${printSleep(y, mo)}${printCheckins(y, mo)}`;
   window.print();
 }
 
@@ -1395,6 +1459,14 @@ document.addEventListener('click', (e) => {
   else if ('targetclear' in ds) { data.settings.bpTarget = null; save(); closeSheet(); render(); }
   else if (ds.rview !== undefined) { chartPick = null; location.hash = ds.rview ? '#readings/' + ds.rview : '#readings'; }
   else if (ds.rem) { remSheet(ds.rem); }
+  else if (ds.ci) {
+    const [field, v, k] = ds.ci.split('|');
+    ciSet(k, field, dayOf(k)[field] === v ? undefined : v);
+    if (field === 'pain' && !['some', 'alot'].includes(dayOf(k).pain)) ciSet(k, 'painWhere', undefined);
+    if (document.querySelector('.sheet')) refreshSheet(ciSheetHtml(k)); else render();
+  }
+  else if (ds.cisheet) { ciSheet(ds.cisheet); }
+  else if ('cidone' in ds) { closeSheet(); render(); }
   else if ('sladd' in ds) { slSheet(); }
   else if (ds.slmode) { slDraft.mode = ds.slmode; if (ds.slmode === 'last') slDraft.night = todayKey(); slDraft.warned = false; refreshSheet(slHtml()); }
   else if (ds.slcount !== undefined) { setWakeCount(Number(ds.slcount)); refreshSheet(slHtml()); }
@@ -1498,6 +1570,8 @@ document.addEventListener('input', (e) => {
   else if (ds.wt) { wtDraft[ds.wt] = ds.wt === 'note' ? e.target.value : e.target.value.replace(/[^0-9.,]/g, ''); if (ds.wt !== 'note') e.target.value = wtDraft[ds.wt]; wtDraft.warned = false; }
   else if ('wttime' in ds) wtDraft.time = e.target.value;
   else if (ds.sltime) slDraft[ds.sltime] = e.target.value;
+  else if (ds.cinote) ciSet(ds.cinote, 'note', e.target.value.trim() ? e.target.value : undefined);
+  else if (ds.ciwhere) ciSet(ds.ciwhere, 'painWhere', e.target.value.trim() ? e.target.value : undefined);
   else if (ds.slwake !== undefined) slDraft.wakes[Number(ds.slwake)].at = e.target.value;
   else if ('slnote' in ds) slDraft.note = e.target.value;
   else if ('wtday' in ds) wtDraft.day = e.target.value;
@@ -1547,14 +1621,14 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-confirmrestore]') && window.pendingRestore) {
-    data = window.pendingRestore; data.loo = data.loo || []; data.readings = data.readings || []; data.settings = data.settings || {}; window.pendingRestore = null; save(); closeSheet(); render();
+    data = window.pendingRestore; data.loo = data.loo || []; data.readings = data.readings || []; data.settings = data.settings || {}; data.days = data.days || {}; window.pendingRestore = null; save(); closeSheet(); render();
   }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.sheet')) closeSheet(); });
 
 window.addEventListener('hashchange', () => { if (!/^#(add|edit)/.test(location.hash)) draft = null; looOpen = null; render(); view.focus(); window.scrollTo(0, 0); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.querySelector('#view input:focus')) render(); });
-setInterval(() => { if ((location.hash || '#today') === '#today' && !document.querySelector('.sheet') && !document.querySelector('#view input:focus')) render(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.querySelector('#view input:focus, #view textarea:focus')) render(); });
+setInterval(() => { if ((location.hash || '#today') === '#today' && !document.querySelector('.sheet') && !document.querySelector('#view input:focus, #view textarea:focus')) render(); }, 60000);
 
 /* ---------- Home Screen icon: a little quilt drawn on the spot ---------- */
 (function drawIcon() {
