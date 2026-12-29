@@ -388,7 +388,7 @@ function looBlock(k) {
     html += `<button class="btn btn-line btn-small" data-loodone>Done</button></div>`;
   }
   return html + `<div class="thread">${threadSvg(k)}</div>
-    <button class="btn btn-line btn-small" data-early="${k}">+ Add one from earlier</button>`;
+    <button class="btn btn-line btn-small" data-early="${k}">+ Add something from earlier</button>`;
 }
 
 /* ---------- The day's thread ----------
@@ -624,7 +624,7 @@ function renderQuilt() {
     </div>
     <div class="small">This month: ${totals.all} full days, ${totals.some} part days, ${totals.none} missed.</div>
     <div class="card"><h2>${niceDate(selDate)}</h2>${looOn(quiltSel).length ? `<div class="thread">${threadSvg(quiltSel)}</div>` : ''}<div class="day-list">${list}</div>
-      ${isPast ? `<button class="btn btn-line btn-small" data-early="${quiltSel}">+ Add No. 1 or No. 2</button>` : ''}</div>
+      ${isPast ? `<button class="btn btn-line btn-small" data-early="${quiltSel}">+ Add something from earlier</button>` : ''}</div>
     <button class="btn btn-line" data-print>Print this month for the doctor</button>`;
 }
 
@@ -733,42 +733,70 @@ function stopSheet(med) {
 
 /* ---------- Pop-up sheet ---------- */
 let lastFocus = null;
-/* ---------- Adding a No. 1 / No. 2 at an earlier time ---------- */
-let early = null; // { day, kind, time, shade, note }
-function earlySheet(day) {
-  const now = new Date();
-  early = { day, kind: null, time: day === todayKey() ? pad(now.getHours()) + ':' + pad(now.getMinutes()) : '', shade: null, note: '' };
+/* ---------- Adding something from earlier ----------
+   One panel for a medicine dose, a No. 1 or a No. 2 that was not recorded at the time.
+   Doses saved here keep the time actually taken, marked { added: true }.
+   (Older records marked { later: true } have no real time and show "Recorded later".) */
+let early = null; // { day, dayMode, kind: 'med' | 1 | 2 | null, slot, time, shade, note }
+function earlySheet(day, preset) {
+  const t = todayKey(), y = keyOf(addDays(new Date(), -1));
+  early = { day, dayMode: day === t ? 'today' : day === y ? 'yesterday' : 'other', kind: null, slot: null, time: '', shade: null, note: '', ...preset };
+  if (early.slot) early.time = early.slot.split('|')[2];
   openSheet(earlyHtml());
 }
+const nowHM = () => { const n = new Date(); return pad(n.getHours()) + ':' + pad(n.getMinutes()); };
 function earlyHtml(error) {
   const e = early;
-  let detail = '';
-  if (e.kind === 1) detail = `<div class="small">Colour, if you like:</div>
+  const opt = (attr, val, on, label) => `<button class="opt" style="font-size:18px" aria-pressed="${on}" ${attr}="${val}">${label}</button>`;
+  let html = `<h2>Add something from earlier</h2>
+    <div class="lab" id="e-what">What was it?</div>
+    <div class="opts" style="grid-template-columns:repeat(3,1fr)" role="group" aria-labelledby="e-what">
+      ${opt('data-earlykind', 'med', e.kind === 'med', 'Medicine')}${opt('data-earlykind', '1', e.kind === 1, 'No. 1')}${opt('data-earlykind', '2', e.kind === 2, 'No. 2')}</div>
+    <div class="lab" id="e-day">Which day?</div>
+    <div class="opts" style="grid-template-columns:repeat(3,1fr)" role="group" aria-labelledby="e-day">
+      ${opt('data-earlyday', 'today', e.dayMode === 'today', 'Today')}${opt('data-earlyday', 'yesterday', e.dayMode === 'yesterday', 'Yesterday')}${opt('data-earlyday', 'other', e.dayMode === 'other', 'Another day')}</div>`;
+  if (e.dayMode === 'other') {
+    html += `<div class="field"><label for="early-date">Date</label>
+      <input id="early-date" class="in" type="date" max="${todayKey()}" value="${e.day}" data-earlydate></div>`;
+  }
+  if (e.kind === 'med') {
+    const open = dosesOn(e.day).filter((d) => !d.log);
+    html += `<div class="lab" id="e-dose">Which one?</div>`;
+    html += open.length
+      ? `<div style="display:flex;flex-direction:column;gap:8px" role="group" aria-labelledby="e-dose">${open.map((d) =>
+          `<button class="opt" aria-pressed="${e.slot === d.slot}" data-earlyslot="${esc(d.slot)}">${niceTime(d.time)} · ${esc(d.med.name)}</button>`).join('')}</div>`
+      : `<div class="small">Every medicine for ${e.day === todayKey() ? 'today' : 'this day'} is already recorded.</div>`;
+  }
+  if (e.kind) {
+    html += `<div class="field"><label for="early-time">${e.kind === 'med' ? 'What time did you take it?' : 'At what time?'}</label>
+      <input id="early-time" class="in" type="time" value="${e.time}" data-earlytime></div>`;
+  }
+  if (e.kind === 1) html += `<div class="small">Colour, if you like:</div>
     <div class="shades">${SHADES.map(([c, name], i) => `<button style="background:${c}" aria-pressed="${e.shade === i}" aria-label="${name}" data-earlyshade="${i}"></button>`).join('')}</div>`;
-  if (e.kind === 2) detail = `<label for="early-note" class="small" style="font-weight:400">A few words, if you like:</label>
+  if (e.kind === 2) html += `<label for="early-note" class="small" style="font-weight:400">A few words, if you like:</label>
     <input id="early-note" class="in" data-earlynote value="${esc(e.note)}" autocomplete="off">`;
-  return `<h2>Add one from earlier</h2>
-    <div class="sub" style="color:var(--soil)">${niceDate(dateOf(e.day))}</div>
-    <div class="opts" role="group" aria-label="Which one">
-      <button class="opt" aria-pressed="${e.kind === 1}" data-earlykind="1">No. 1</button>
-      <button class="opt" aria-pressed="${e.kind === 2}" data-earlykind="2">No. 2</button></div>
-    <div class="field"><label for="early-time">At what time?</label>
-      <input id="early-time" class="in" type="time" value="${e.time}" data-earlytime></div>
-    ${detail}
-    <div class="error" role="alert">${error || ''}</div>
+  return html + `<div class="error" role="alert">${error || ''}</div>
     <button class="btn btn-main" data-earlysave>Save</button>
     <button class="btn btn-line" data-close>Cancel</button>`;
 }
 // Redraws the open sheet without moving focus back to the page.
 function refreshSheet(html) { const sh = document.querySelector('.sheet'); if (sh) sh.innerHTML = html; }
+function earlySetDay(k) {
+  early.day = k;
+  early.slot = null;
+  if (early.kind === 'med') early.time = '';
+}
 function saveEarly() {
   const e = early;
-  if (!e.kind) return refreshSheet(earlyHtml('Please choose No. 1 or No. 2.'));
+  if (!e.kind) return refreshSheet(earlyHtml('Please choose Medicine, No. 1 or No. 2.'));
+  if (!e.day || e.day > todayKey()) return refreshSheet(earlyHtml('Please choose a day that has already happened.'));
+  if (e.kind === 'med' && !e.slot) return refreshSheet(earlyHtml('Please choose which medicine.'));
   if (!e.time) return refreshSheet(earlyHtml('Please choose a time.'));
   const [y, m, d] = e.day.split('-').map(Number), [h, min] = e.time.split(':').map(Number);
   const at = new Date(y, m - 1, d, h, min);
   if (at > new Date()) return refreshSheet(earlyHtml('That time is still to come. Please choose an earlier time.'));
-  data.loo.push({ id: uid(), kind: e.kind, at: at.toISOString(), shade: e.kind === 1 ? e.shade : null, note: e.kind === 2 ? e.note.trim() : '', added: true });
+  if (e.kind === 'med') data.logs[e.slot] = { at: at.toISOString(), added: true };
+  else data.loo.push({ id: uid(), kind: e.kind, at: at.toISOString(), shade: e.kind === 1 ? e.shade : null, note: e.kind === 2 ? e.note.trim() : '', added: true });
   save(); early = null; closeSheet(); render();
 }
 
@@ -793,9 +821,19 @@ document.addEventListener('click', (e) => {
 
   if (ds.take) { data.logs[ds.take] = { at: new Date().toISOString() }; save(); render(); }
   else if (ds.undo) { delete data.logs[ds.undo]; save(); render(); }
-  else if (ds.later) { data.logs[ds.later] = { at: new Date().toISOString(), later: true }; save(); render(); }
+  else if (ds.later) { earlySheet(ds.later.split('|')[1], { kind: 'med', slot: ds.later }); }
   else if (ds.early) { earlySheet(ds.early); }
-  else if (ds.earlykind) { early.kind = Number(ds.earlykind); refreshSheet(earlyHtml()); }
+  else if (ds.earlykind) {
+    const k = ds.earlykind === 'med' ? 'med' : Number(ds.earlykind);
+    if (k !== early.kind) { early.kind = k; early.slot = null; early.time = k === 'med' || early.day !== todayKey() ? '' : nowHM(); }
+    refreshSheet(earlyHtml());
+  }
+  else if (ds.earlyday) {
+    early.dayMode = ds.earlyday;
+    earlySetDay(ds.earlyday === 'today' ? todayKey() : ds.earlyday === 'yesterday' ? keyOf(addDays(new Date(), -1)) : early.day);
+    refreshSheet(earlyHtml());
+  }
+  else if (ds.earlyslot) { early.slot = ds.earlyslot; early.time = ds.earlyslot.split('|')[2]; refreshSheet(earlyHtml()); }
   else if (ds.earlyshade) { const i = Number(ds.earlyshade); early.shade = early.shade === i ? null : i; refreshSheet(earlyHtml()); }
   else if ('earlysave' in ds) { saveEarly(); }
   else if (ds.loo) {
@@ -845,6 +883,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => {
   const ds = e.target.dataset;
   if ('earlytime' in ds) early.time = e.target.value;
+  // The date picker is handled on 'change' only: redrawing while an iPhone picker spins would close it.
   else if ('earlynote' in ds) early.note = e.target.value;
   else if (ds.loonote) { const x = data.loo.find((y) => y.id === ds.loonote); if (x) { x.note = e.target.value; save(); } }
   else if (ds.draft) draft[ds.draft] = e.target.value;
@@ -860,6 +899,7 @@ function ds_time(e) {
 document.addEventListener('change', (e) => {
   // iPhone time pickers may only report a 'change', so catch it here too.
   if ('earlytime' in e.target.dataset) { early.time = e.target.value; return; }
+  if ('earlydate' in e.target.dataset) { if (e.target.value && e.target.value !== early.day) { earlySetDay(e.target.value); refreshSheet(earlyHtml()); } return; }
   if (ds_time(e)) return;
   if (!('restore' in e.target.dataset) || !e.target.files[0]) return;
   e.target.files[0].text().then((txt) => {
